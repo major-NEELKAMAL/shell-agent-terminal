@@ -25,7 +25,7 @@ from rich.panel import Panel
 from rich.syntax import Syntax
 from rich.text import Text
 
-from . import backups, runner, setup_check, tools, voice
+from . import account, backups, runner, setup_check, tools, voice
 from .api import Backend, BackendError
 from .safety import classify, stricter
 
@@ -39,6 +39,7 @@ running commands always ask you first. Secret files (~/.ssh, .env, keys...)
 are only read if you allow it.
 
   /undo             undo the agent's last file change
+  /login            sign in again (another address or token)
   /voice            speak a request (press Enter to stop recording)
   /setup-voice      set up voice input (asks before installing anything)
   /provider NAME    switch LLM: local or claude (starts a new conversation)
@@ -407,6 +408,18 @@ class App:
         if d.get("answer"):
             console.print(Markdown(d["answer"]))
 
+    def login(self) -> None:
+        """Sign in again (another address or token) and start a new conversation."""
+        try:
+            url, token, me = account.ensure(None, None, force=True)
+        except SystemExit as e:
+            console.print(f"[yellow]{e} Still signed in as before.[/]")
+            return
+        self.backend.end_session()
+        self.backend = Backend(url, token)
+        console.print(f"[green]Signed in as {me.get('username')}.[/]")
+        self.start_session()
+
     def run(self) -> None:
         console.print(Panel.fit(HELP, title="Shell Agent", border_style="green"))
         if self.voice_ok:
@@ -430,6 +443,9 @@ class App:
                 continue
             if text == "/new":
                 self.start_session()
+                continue
+            if text == "/login":
+                self.login()
                 continue
             if text == "/undo":
                 self.undo()
@@ -471,20 +487,23 @@ def main() -> None:
     load_dotenv(CONFIG_DIR / "config.env")
     if sys.argv[1:2] == ["setup"]:
         sys.exit(setup_check.run_setup())
+    if sys.argv[1:2] == ["login"]:
+        _, _, me = account.ensure(os.environ.get("SHELL_AGENT_URL"), os.environ.get("SHELL_AGENT_TOKEN"), force=True)
+        console.print(f"[green]Signed in as {me.get('username')}.[/]")
+        sys.exit(0)
     parser = argparse.ArgumentParser(prog="shell-agent", description=__doc__,
-                                     epilog="Voice input: run `shell-agent setup`, or type /setup-voice inside the app.")
-    parser.add_argument("--url", default=os.environ.get("SHELL_AGENT_URL", "http://127.0.0.1:8000"),
+                                     epilog="Sign in again: `shell-agent login`. Voice input: `shell-agent setup`, or /setup-voice inside the app.")
+    parser.add_argument("--url", default=os.environ.get("SHELL_AGENT_URL"),
                         help="backend URL (or SHELL_AGENT_URL)")
     parser.add_argument("--provider", default=os.environ.get("SHELL_AGENT_PROVIDER"),
                         help="local or claude (default: the server's default)")
     parser.add_argument("--timeout", type=int, default=120, help="seconds before a command is stopped")
     args = parser.parse_args()
 
-    token = os.environ.get("SHELL_AGENT_TOKEN", "")
-    if not token:
-        sys.exit(f"Set SHELL_AGENT_TOKEN (environment or {CONFIG_DIR / 'config.env'}).")
+    url, token, me = account.ensure(args.url, os.environ.get("SHELL_AGENT_TOKEN"))
+    console.print(f"[green]Signed in as {me.get('username')}[/] [dim]on {url}[/]")
     try:
-        App(Backend(args.url, token), args.provider, args.timeout).run()
+        App(Backend(url, token), args.provider, args.timeout).run()
     except BackendError as e:
         sys.exit(f"Error: {e}")
 

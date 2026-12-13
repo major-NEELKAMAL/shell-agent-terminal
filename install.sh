@@ -158,11 +158,9 @@ fi
 
 mkdir -p "$CONFIG_DIR"
 if [[ ! -f "$CONFIG_DIR/config.env" ]]; then
-    cp "$SRC_DIR/config.env.example" "$CONFIG_DIR/config.env"
-    chmod 600 "$CONFIG_DIR/config.env"
-    CONFIG_NOTE="Edit $CONFIG_DIR/config.env: set SHELL_AGENT_URL and SHELL_AGENT_TOKEN."
+    CONFIG_NOTE="Run shell-agent: on first start it asks for the backend address and your personal token, checks them and saves them."
 else
-    CONFIG_NOTE="Kept your existing $CONFIG_DIR/config.env."
+    CONFIG_NOTE="Kept your existing $CONFIG_DIR/config.env (shell-agent checks it on every start; shell-agent login changes it)."
 fi
 
 echo

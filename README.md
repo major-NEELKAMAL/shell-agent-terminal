@@ -48,8 +48,12 @@ optional part:
 | Audio recorder `alsa-utils` (system package, uses sudo; only if no recorder is found) | small | yes/no, command shown first |
 | Whisper speech model | ~150 MB | yes/no (otherwise downloads on first use) |
 
-Then put the backend URL and **your personal token** into `~/.config/shell-agent/config.env`
-(the administrator creates your account and gives you the token) and run `shell-agent`.
+Then run `shell-agent`. On first start it asks for the backend address and **your personal
+token** (the administrator creates your account and gives you the token; it is typed hidden),
+checks them with the server and saves them in `~/.config/shell-agent/config.env`, readable
+only by you. Every later start checks them again: if the token stops working it asks for a
+new one, and if the server can't be reached you can retry or change the address. To switch
+account or server, run `shell-agent login` or type `/login` inside the app.
 
 Skipped voice during install? Type **`/setup-voice`** inside the app (or run
 `shell-agent setup`) at any time. It installs only what is still missing, always showing
@@ -64,6 +68,7 @@ the command and asking first, then offers a microphone test.
 | `/history [N]`, `/history #ID` | your recent requests, stored on the server; one request in detail |
 | `/thinking` | show or hide the model's thinking (shown dimmed, on by default) |
 | `/undo` | undo the agent's last file change |
+| `/login` | sign in again (another address or token) |
 | `/provider local` / `/provider claude` | switch the LLM (starts a new conversation) |
 | `/new`, `/help`, `/exit` | |
 
