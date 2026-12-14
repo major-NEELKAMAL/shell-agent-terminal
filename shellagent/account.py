@@ -82,7 +82,8 @@ def server_url(override: str | None = None) -> str:
 
 
 def _ask_token() -> str:
-    console.print(f"Get your token at [bold cyan]{TOKEN_PAGE}[/] (sign in, then [bold]Create token[/]).")
+    console.print(f"Get your token at [bold cyan]{TOKEN_PAGE}[/] (sign in, then [bold]Create token[/]).\n"
+                  "[dim]A token is shown only once. Lost it? Delete it there and create a new one.[/]")
     while True:
         token = getpass.getpass("Paste your token (typing is hidden): ").strip()
         if token:
