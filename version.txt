@@ -1,6 +1,4 @@
-0.2.0
-- Tells you when a new version is out; update with /update or `shell-agent update`
-- `shell-agent uninstall` removes the app (asks first)
-- Live text while you speak; say "slash", "dash", "underscore" for / - _
-- Type / to see all commands
-- Several named tokens per account at www.astelverse.com/shell-agent
+0.3.0
+- File changes show a plan first ("update the login page", or a named file): files, exact lines before and after, then "Go ahead?"
+- Reply "go ahead" and the planned edits are applied (diffs shown, /undo reverts)
+- Search also finds matching file names

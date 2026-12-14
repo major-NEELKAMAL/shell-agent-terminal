@@ -157,6 +157,7 @@ def search(cwd: str, pattern: str, path: str | None = None, file_filter: str | N
 
     files = [root] if root.is_file() else _iter_files(root)
     matches: list[str] = []
+    names: list[str] = []                # files whose path matches, e.g. "login" -> login.component.ts
     secret_skipped = 0
     deadline = time.monotonic() + SEARCH_TIME_LIMIT_S
     timed_out = False
@@ -166,6 +167,9 @@ def search(cwd: str, pattern: str, path: str | None = None, file_filter: str | N
             break
         if file_filter and not fnmatch.fnmatch(f.name, file_filter):
             continue
+        short = _short(f, cwd)
+        if len(names) < MAX_MATCHES and regex.search(short if root.is_dir() else f.name):
+            names.append(short)
         if is_secret(f):
             secret_skipped += 1
             continue
@@ -185,7 +189,11 @@ def search(cwd: str, pattern: str, path: str | None = None, file_filter: str | N
         if len(matches) >= MAX_MATCHES:
             break
 
-    out = "\n".join(matches) if matches else "No matches."
+    out = "\n".join(matches) if matches else "No matching lines."
+    if names:
+        out = "Files whose name matches:\n" + "\n".join(names) + "\n\nMatching lines:\n" + out
+    elif not matches:
+        out = "No matches."
     notes = []
     if len(matches) >= MAX_MATCHES:
         notes.append(f"stopped at {MAX_MATCHES} matches; narrow the search")

@@ -137,6 +137,7 @@ class App:
         self.secret_ok: set[Path] = set()        # secret files the user allowed this conversation
         self.auto_edits = False                  # "all edits for this request"
         self.notes: list[str] = []               # things to tell the agent with the next message
+        self.plan_pending = False                # last answer was a plan ending "Go ahead?"
         self.count_requests = 0                  # for the goodbye message
         self.count_commands = 0
         CONFIG_DIR.mkdir(parents=True, exist_ok=True)
@@ -299,12 +300,12 @@ class App:
         console.print(Panel(Group(*parts, body), title=title, border_style="cyan", expand=False))
 
         if self.auto_edits:
-            console.print("[dim]  (applying: you chose 'all edits for this request')[/]")
+            console.print("[dim]  (applying: approved)[/]")
         else:
             answer = self.prompt.prompt("Apply? [y]es / [n]o / [a]ll edits for this request > ").strip().lower()
             if answer in ("a", "all"):
                 self.auto_edits = True
-            elif answer not in ("y", "yes"):
+            elif answer not in ("y", "yes") and not is_go_ahead(answer):
                 why = self.prompt.prompt("Skipped. Tell the agent why (optional) > ").strip()
                 return {"declined": True, "reason": why}
 
@@ -382,7 +383,11 @@ class App:
 
     def handle(self, text: str) -> None:
         """Send one request and keep going until the agent gives a final answer."""
-        self.auto_edits = False
+        # "go ahead" after a plan approves its edits: diffs are shown, not asked one by one.
+        self.auto_edits = self.plan_pending and is_go_ahead(text)
+        if self.auto_edits:
+            console.print("[dim]Plan approved: edits will be shown and applied; commands still ask. /undo reverts.[/]")
+        self.plan_pending = False
         self.count_requests += 1
         if self.notes:
             text = "\n".join(self.notes) + "\n\n" + text
@@ -399,6 +404,7 @@ class App:
                 step = self.backend.send_result(result)
         self.show_extras(step)
         console.print(Markdown(step["text"]))
+        self.plan_pending = (step.get("text") or "").rstrip().rstrip("*").lower().endswith("go ahead?")
         stats = step.get("stats") or {}
         if stats.get("speed_tps") or stats.get("ctx_used_pct") is not None:
             bits = []
@@ -552,6 +558,16 @@ class App:
         done = (f"{r} request{'s' * (r != 1)}, {c} command{'s' * (c != 1)} run. " if r else "")
         console.print(f"[green]👋 Bye![/] {done}[dim]Start again with [bold]shell-agent[/]; "
                       f"your history is kept (/history).[/]")
+
+
+GO_AHEAD = re.compile(r"^(yes|yeah|yep|y|ok|okay|sure|go ahead|go|proceed|do it|apply|apply it|"
+                      r"looks good|lgtm|confirm|approved?|yes,? go ahead|ok,? go ahead|okay,? go ahead|"
+                      r"go ahead and (do it|change it|apply it))[.!]*$", re.IGNORECASE)
+
+
+def is_go_ahead(text: str) -> bool:
+    """A plain yes to a plan. Anything longer is sent as a change to the plan, edits asked one by one."""
+    return bool(GO_AHEAD.match(text.strip()))
 
 
 def main() -> None:

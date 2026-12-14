@@ -66,6 +66,20 @@ Skipped voice during install? Type **`/setup-voice`** inside the app (or run
 `shell-agent setup`) at any time. It installs only what is still missing, always showing
 the command and asking first, then offers a microphone test.
 
+## Changing files
+
+Ask in plain words ("update the sign up page: the button should say Create account") or name
+the file ("in src/app.py remove the debug print"). Shell Agent first looks in the current folder
+(file names and contents), reads the files and replies with a plan: which files, and the exact
+lines before and after, ending with **Go ahead?**. Nothing is changed yet.
+
+- Reply `go ahead` (or yes, ok, do it): the planned edits are shown as diffs and applied.
+- Reply with a correction ("yes, but make it blue"): it follows your version and asks for each edit.
+- Reply `no`: nothing is changed.
+
+Edits are refused until a plan has been answered; say "just do it" to skip the plan. `/undo`
+reverts the last change. Commands always ask before they run.
+
 ## Update
 
 The app checks once a day, when it starts, whether a newer version is out (it reads
