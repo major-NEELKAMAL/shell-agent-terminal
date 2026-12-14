@@ -57,7 +57,7 @@ def save(values: dict[str, str]) -> None:
 def check(url: str, token: str) -> tuple[str, dict | str]:
     """Ask the server who this token belongs to.
 
-    Returns ("ok", user) or ("bad_token" | "unreachable" | "error", message)."""
+    Returns ("ok", user) or ("bad_token" | "pending" | "unreachable" | "error", message)."""
     try:
         r = httpx.get(url.rstrip("/") + "/v1/me", headers={"Authorization": f"Bearer {token}"}, timeout=15)
     except httpx.HTTPError as e:
@@ -65,7 +65,13 @@ def check(url: str, token: str) -> tuple[str, dict | str]:
     if r.status_code == 401:
         return "bad_token", "The server did not accept this token."
     if r.status_code == 403:
-        return "bad_token", "This account is disabled. Ask the administrator."
+        try:
+            detail = r.json().get("detail") or ""
+        except ValueError:
+            detail = ""
+        if "approval" in detail:
+            return "pending", detail
+        return "bad_token", detail or "This account is disabled. Ask the administrator."
     if r.status_code >= 400:
         return "error", f"The server answered {r.status_code}: {r.text[:200]}"
     try:
@@ -111,6 +117,12 @@ def ensure(url: str | None, token: str | None, force: bool = False) -> tuple[str
                 save(changed)
                 console.print(f"[dim]Saved to {CONFIG_FILE}[/]")
             return url, token, result
+        if status == "pending":
+            # The token is right; the account just isn't approved yet. Keep it for later.
+            if changed:
+                save(changed)
+            console.print(f"[yellow]{result}[/]")
+            sys.exit("Start shell-agent again once your account is approved.")
         console.print(f"[red]{result}[/]")
         if not interactive or attempt == TRIES:
             break

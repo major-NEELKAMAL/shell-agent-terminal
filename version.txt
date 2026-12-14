@@ -1,4 +1,4 @@
-0.3.0
-- File changes show a plan first ("update the login page", or a named file): files, exact lines before and after, then "Go ahead?"
-- Reply "go ahead" and the planned edits are applied (diffs shown, /undo reverts)
+0.3.1
+- New accounts wait for approval: the app says so clearly and keeps your token for when it is approved
+- File changes show a plan first ("update the login page", or a named file), then "Go ahead?"
 - Search also finds matching file names
