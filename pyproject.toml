@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "shell-agent"
-version = "0.1.0"
+dynamic = ["version"]
 description = "Terminal assistant that proposes shell commands and runs them only after you approve"
 requires-python = ">=3.10"
 dependencies = [
@@ -27,3 +27,6 @@ shell-agent = "shellagent.__main__:main"
 
 [tool.setuptools]
 packages = ["shellagent"]
+
+[tool.setuptools.dynamic]
+version = {attr = "shellagent.__version__"}

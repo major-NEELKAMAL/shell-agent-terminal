@@ -27,7 +27,7 @@ from rich.panel import Panel
 from rich.syntax import Syntax
 from rich.text import Text
 
-from . import account, backups, runner, setup_check, tools, voice
+from . import __version__, account, backups, runner, setup_check, tools, update, voice
 from .api import Backend, BackendError
 from .safety import classify, stricter
 
@@ -44,6 +44,7 @@ COMMANDS = [
     ("/provider", "local | claude", "switch the LLM (starts a new conversation)"),
     ("/login", "", "sign in again with another token"),
     ("/setup-voice", "", "set up voice input (asks before installing anything)"),
+    ("/update", "", "update Shell Agent to the newest version"),
     ("/help", "", "show this help"),
     ("/exit", "", "quit (Ctrl+D also works)"),
 ]
@@ -136,6 +137,8 @@ class App:
         self.secret_ok: set[Path] = set()        # secret files the user allowed this conversation
         self.auto_edits = False                  # "all edits for this request"
         self.notes: list[str] = []               # things to tell the agent with the next message
+        self.count_requests = 0                  # for the goodbye message
+        self.count_commands = 0
         CONFIG_DIR.mkdir(parents=True, exist_ok=True)
         setup_check.first_run_check()
 
@@ -357,6 +360,7 @@ class App:
             break
 
         console.rule(style="dim")
+        self.count_commands += 1
         result = runner.run(command, self.cwd, timeout=self.timeout,
                             echo=lambda line: console.print(line, markup=False, highlight=False))
         console.rule(style="dim")
@@ -379,6 +383,7 @@ class App:
     def handle(self, text: str) -> None:
         """Send one request and keep going until the agent gives a final answer."""
         self.auto_edits = False
+        self.count_requests += 1
         if self.notes:
             text = "\n".join(self.notes) + "\n\n" + text
             self.notes.clear()
@@ -465,7 +470,7 @@ class App:
         self.start_session()
 
     def run(self) -> None:
-        console.print(Panel.fit(HELP, title="Shell Agent", border_style="green"))
+        console.print(Panel.fit(HELP, title=f"Shell Agent {__version__}", border_style="green"))
         if self.voice_ok:
             voice.preload()
         self.start_session()
@@ -473,6 +478,7 @@ class App:
             try:
                 text = self.prompt.prompt(f"{Path(self.cwd).name or '/'} ❯ ").strip()
             except KeyboardInterrupt:
+                console.print("[dim]To quit, type /exit or press Ctrl+D.[/]")
                 continue
             except EOFError:
                 break
@@ -504,6 +510,14 @@ class App:
             if text == "/setup-voice":
                 self.setup_voice()
                 continue
+            if text == "/update":
+                self.backend.end_session()
+                code = update.run_update()
+                if code == 0 and update.installed_version() not in (None, __version__):
+                    sys.exit(0)
+                console.print("[dim]Still running this version.[/]")
+                self.start_session()
+                continue
             first = text.split()[0]
             if re.fullmatch(r"/[A-Za-z-]+", first) and first.lower() not in {c for c, _, _ in COMMANDS}:
                 close = [c for c, _, _ in COMMANDS if c.startswith(first.lower()[:3])]
@@ -531,18 +545,31 @@ class App:
                 console.print("[yellow]Interrupted. Starting a new conversation.[/]")
                 self.start_session()
         self.backend.end_session()
+        self.goodbye()
+
+    def goodbye(self) -> None:
+        r, c = self.count_requests, self.count_commands
+        done = (f"{r} request{'s' * (r != 1)}, {c} command{'s' * (c != 1)} run. " if r else "")
+        console.print(f"[green]👋 Bye![/] {done}[dim]Start again with [bold]shell-agent[/]; "
+                      f"your history is kept (/history).[/]")
 
 
 def main() -> None:
     load_dotenv(CONFIG_DIR / "config.env")
     if sys.argv[1:2] == ["setup"]:
         sys.exit(setup_check.run_setup())
+    if sys.argv[1:2] == ["update"]:
+        sys.exit(update.run_update())
+    if sys.argv[1:2] == ["uninstall"]:
+        sys.exit(update.uninstall())
     if sys.argv[1:2] == ["login"]:
         _, _, me = account.ensure(os.environ.get("SHELL_AGENT_URL"), os.environ.get("SHELL_AGENT_TOKEN"), force=True)
         console.print(f"[green]Signed in as {me.get('username')}.[/]")
         sys.exit(0)
     parser = argparse.ArgumentParser(prog="shell-agent", description=__doc__,
-                                     epilog="Sign in again: `shell-agent login`. Voice input: `shell-agent setup`, or /setup-voice inside the app.")
+                                     epilog="Other commands: `shell-agent login` (another token), `shell-agent setup` (voice), "
+                                            "`shell-agent update`, `shell-agent uninstall`.")
+    parser.add_argument("--version", action="version", version=f"shell-agent {__version__}")
     parser.add_argument("--url", default=os.environ.get("SHELL_AGENT_URL"),
                         help="only for testing another server (or SHELL_AGENT_URL)")
     parser.add_argument("--provider", default=os.environ.get("SHELL_AGENT_PROVIDER"),
@@ -550,8 +577,12 @@ def main() -> None:
     parser.add_argument("--timeout", type=int, default=120, help="seconds before a command is stopped")
     args = parser.parse_args()
 
+    check = update.Check()          # looks for a newer version while we sign in
     url, token, me = account.ensure(args.url, os.environ.get("SHELL_AGENT_TOKEN"))
     console.print(f"[green]Signed in as {me.get('username')}[/] [dim]on {url}[/]")
+    found = check.result()
+    if found:
+        update.offer(found)
     try:
         App(Backend(url, token), args.provider, args.timeout).run()
     except BackendError as e:

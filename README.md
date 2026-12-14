@@ -66,6 +66,32 @@ Skipped voice during install? Type **`/setup-voice`** inside the app (or run
 `shell-agent setup`) at any time. It installs only what is still missing, always showing
 the command and asking first, then offers a microphone test.
 
+## Update
+
+The app checks once a day, when it starts, whether a newer version is out (it reads
+`version.txt` from this repo; nothing about you is sent) and asks before updating. Update any
+time with `/update` inside the app or `shell-agent update`; that runs the one-line installer
+again, which keeps your settings, token and voice setup. `shell-agent --version` shows the
+version. To turn the check off, put `SHELL_AGENT_UPDATE_CHECK=false` in
+`~/.config/shell-agent/config.env`.
+
+## Uninstall
+
+```bash
+shell-agent uninstall
+```
+
+It shows what it will remove and asks first: the app (`~/.local/share/shell-agent` and the
+`shell-agent` command), then separately your settings and token (`~/.config/shell-agent`), file
+backups (`~/.cache/shell-agent`) and the speech model. Your account stays on
+www.astelverse.com/shell-agent; delete its tokens there if you like. If the command no longer
+works, remove the same folders by hand:
+
+```bash
+rm -rf ~/.local/share/shell-agent ~/.local/bin/shell-agent     # the app
+rm -rf ~/.config/shell-agent ~/.cache/shell-agent              # settings, token, backups (optional)
+```
+
 ## Inside the app
 
 | | |
@@ -78,7 +104,9 @@ the command and asking first, then offers a microphone test.
 | `/undo` | undo the agent's last file change |
 | `/login` | sign in again with another token |
 | `/provider local` / `/provider claude` | switch the LLM (starts a new conversation) |
-| `/new`, `/help`, `/exit` | |
+| `/update` | update to the newest version |
+| `/new`, `/help` | |
+| `/exit` or Ctrl+D | quit (shows a short summary); Ctrl+C at the prompt only reminds you how to quit |
 
 The app also shows the backend's checks in yellow, e.g. when the model was unsure while
 writing a command, and the speed and context use after each answer.

@@ -1,0 +1,6 @@
+0.2.0
+- Tells you when a new version is out; update with /update or `shell-agent update`
+- `shell-agent uninstall` removes the app (asks first)
+- Live text while you speak; say "slash", "dash", "underscore" for / - _
+- Type / to see all commands
+- Several named tokens per account at www.astelverse.com/shell-agent

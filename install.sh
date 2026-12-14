@@ -61,6 +61,15 @@ if [[ -n "$PY" ]] && ! "$PY" -c 'import venv, ensurepip' 2>/dev/null; then
     VENV_OK=0
     [[ "$OS" == Linux ]] && SYS_PKGS+=("python3-venv")
 fi
+# Already installed? Then this is an update: keep what is there (voice, settings, token).
+INSTALLED=""; HAS_VOICE=0
+if [[ -x "$APP_HOME/venv/bin/python" ]]; then
+    INSTALLED=$("$APP_HOME/venv/bin/python" -I -c 'import shellagent; print(getattr(shellagent, "__version__", "0.1.0"))' 2>/dev/null || echo "unknown")
+    "$APP_HOME/venv/bin/python" -I -c 'import faster_whisper' 2>/dev/null && HAS_VOICE=1
+fi
+NEW_VERSION=$(sed -n 's/^__version__ = "\(.*\)"/\1/p' "$SRC_DIR/shellagent/__init__.py" 2>/dev/null)
+MODEL_CACHED=0
+[[ -d "$HOME/.cache/huggingface/hub/models--Systran--faster-whisper-$WHISPER_MODEL" ]] && MODEL_CACHED=1
 NEED_RECORDER=0
 if [[ "$OS" == Linux ]] && ! command -v arecord >/dev/null && ! ldconfig -p 2>/dev/null | grep -q libportaudio; then
     NEED_RECORDER=1
@@ -70,6 +79,10 @@ fi
 bold "Shell Agent installer"
 echo "  System:  $OS_NAME"
 echo "  Python:  ${PY:-not found (3.10 or newer needed)}"
+if [[ -n "$INSTALLED" ]]; then
+echo "  Update:  Shell Agent $INSTALLED is installed; this installs ${NEW_VERSION:-the latest version}."
+echo "           Your settings and token are kept.$([[ $HAS_VOICE -eq 1 ]] && echo ' Voice input is kept.')"
+fi
 echo
 if [[ -z "$PY" ]]; then
     echo "Please install Python 3.10 or newer first, then run this again."; exit 1
@@ -111,10 +124,18 @@ if [[ $DRY_RUN -eq 1 ]]; then echo "(dry run: nothing was installed)"; exit 0; f
 
 # ------------------------------------------------------------ choices ----
 WANT_VOICE=0; WANT_RECORDER=0; WANT_MODEL=0
-ask "Install voice input (item 2)?" n && WANT_VOICE=1
+if [[ $HAS_VOICE -eq 1 ]]; then
+    WANT_VOICE=1; echo "Voice input is already installed: keeping it."
+else
+    ask "Install voice input (item 2)?" n && WANT_VOICE=1
+fi
 if [[ $WANT_VOICE -eq 1 ]]; then
     [[ $NEED_RECORDER -eq 1 && -n "$PKG_INSTALL" ]] && ask "Install the audio recorder alsa-utils with sudo (item 3)?" n && WANT_RECORDER=1
-    ask "Download the speech model now (item 4)?" n && WANT_MODEL=1
+    if [[ $MODEL_CACHED -eq 1 ]]; then
+        echo "Speech model '$WHISPER_MODEL' is already downloaded."
+    else
+        ask "Download the speech model now (item 4)?" n && WANT_MODEL=1
+    fi
 fi
 
 echo
@@ -148,7 +169,9 @@ mkdir -p "$APP_HOME" "$BIN_DIR"
 TARGET="$SRC_DIR"
 [[ $WANT_VOICE -eq 1 ]] && TARGET="$SRC_DIR[voice]"
 echo "Installing Shell Agent ..."
-"$APP_HOME/venv/bin/pip" install -q "$TARGET"
+"$APP_HOME/venv/bin/pip" install -q --upgrade "$TARGET"
+# Always replace the app's own files, even if the version number did not change.
+"$APP_HOME/venv/bin/pip" install -q --upgrade --force-reinstall --no-deps "$SRC_DIR"
 ln -sf "$APP_HOME/venv/bin/shell-agent" "$BIN_DIR/shell-agent"
 
 if [[ $WANT_MODEL -eq 1 ]]; then
