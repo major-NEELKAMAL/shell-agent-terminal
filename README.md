@@ -4,7 +4,7 @@ A terminal assistant: you type (or speak) what you want, an LLM works out the sh
 commands and code changes, and they run on **your machine only after you approve them**.
 
 This repo is the **terminal app**. It talks to the backend in
-[shell-agent-api](https://github.com/major-NEELKAMAL/shell-agent-api), which talks to the LLM.
+shell-agent-api (private), which talks to the LLM.
 
 ```
  Your machine                      Server                           Home PC (Arc A770)
@@ -34,9 +34,16 @@ server **and** again here. Confirmations are always typed on the keyboard, never
 
 ## Install
 
+On any Linux or macOS machine (no root needed):
+
 ```bash
-./install.sh             # or ./install.sh --dry-run to only see the plan
+curl -fsSL https://raw.githubusercontent.com/major-NEELKAMAL/shell-agent-terminal/main/get.sh | bash
 ```
+
+`get.sh` downloads this repo into a temporary folder, runs `install.sh` and removes the
+folder. Only see the plan: `... | bash -s -- --dry-run`. To read the script first:
+`curl -fsSL <same address> -o get.sh && less get.sh && bash get.sh`. From a clone:
+`./install.sh` (or `./install.sh --dry-run`).
 
 The installer detects the OS, lists everything it can install, and asks before each
 optional part:
