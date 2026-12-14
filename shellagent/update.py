@@ -74,25 +74,40 @@ def enabled() -> bool:
 
 
 class Check:
-    """Started before sign-in so it runs at the same time; result() waits at most a moment."""
+    """Looks up the newest version in the background at every start (a 3-second request that
+    never delays starting). While the app runs, the server tells it about newer versions."""
 
     def __init__(self) -> None:
         self.found: tuple[str, list[str]] | None = None
         self.thread: threading.Thread | None = None
-        if not enabled() or time.time() - _load().get("checked_at", 0) < DAY:
+        self.start()
+
+    def start(self) -> None:
+        if not enabled() or (self.thread and self.thread.is_alive()):
             return
         self.thread = threading.Thread(target=self._run, daemon=True)
         self.thread.start()
 
     def _run(self) -> None:
-        self.found = fetch_latest()
-        if self.found:
-            _save({**_load(), "checked_at": time.time(), "latest": self.found[0]})
+        found = fetch_latest()
+        if found:
+            self.found = found
+            _save({**_load(), "checked_at": time.time(), "latest": found[0]})
+
+    def newer_version(self) -> tuple[str, list[str]] | None:
+        return self.found if self.found and newer(self.found[0]) else None
 
     def result(self, wait: float = 1.5) -> tuple[str, list[str]] | None:
+        """At start: wait a moment for the answer."""
         if self.thread:
             self.thread.join(wait)
-        return self.found if self.found and newer(self.found[0]) else None
+        return self.newer_version()
+
+
+def should_ask(version: str) -> bool:
+    """Ask "Update now?" at start at most once a day per version; otherwise just the notice line."""
+    asked = _load().get("asked", {})
+    return not (asked.get("version") == version and time.time() - asked.get("at", 0) < DAY)
 
 
 def offer(found: tuple[str, list[str]]) -> None:
@@ -104,14 +119,14 @@ def offer(found: tuple[str, list[str]]) -> None:
     if not sys.stdin.isatty():
         console.print("Update with: [bold]shell-agent update[/]\n")
         return
+    _save({**_load(), "asked": {"version": version, "at": time.time()}})
     try:
         answer = input("Update now? [y/N] ").strip().lower()
     except (EOFError, KeyboardInterrupt):
         answer = ""
     if answer in ("y", "yes"):
         sys.exit(run_update())
-    console.print("[dim]Not now. Update any time with /update or `shell-agent update`; "
-                  "I'll ask again tomorrow.[/]\n")
+    console.print("[dim]Not now. Type /update any time.[/]\n")
 
 
 def run_update() -> int:

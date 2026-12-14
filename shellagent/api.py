@@ -2,6 +2,8 @@
 
 import httpx
 
+from . import __version__
+
 
 class BackendError(Exception):
     pass
@@ -11,7 +13,8 @@ class Backend:
     def __init__(self, url: str, token: str, timeout: float = 600) -> None:
         self.http = httpx.Client(
             base_url=url.rstrip("/"),
-            headers={"Authorization": f"Bearer {token}"},
+            # The server tells older apps about a newer version (see the update notice).
+            headers={"Authorization": f"Bearer {token}", "X-Shell-Agent-Version": __version__},
             timeout=timeout,
         )
         self.session_id: str | None = None

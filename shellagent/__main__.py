@@ -597,7 +597,7 @@ def main() -> None:
     url, token, me = account.ensure(args.url, os.environ.get("SHELL_AGENT_TOKEN"))
     console.print(f"[green]Signed in as {me.get('username')}[/] [dim]on {url}[/]")
     found = check.result()
-    if found:
+    if found and update.should_ask(found[0]):
         update.offer(found)
     try:
         App(Backend(url, token), args.provider, args.timeout).run()
