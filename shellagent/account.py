@@ -12,6 +12,8 @@ import sys
 from pathlib import Path
 
 import httpx
+
+from . import __version__
 from rich.console import Console
 
 console = Console()
@@ -57,13 +59,19 @@ def save(values: dict[str, str]) -> None:
 def check(url: str, token: str) -> tuple[str, dict | str]:
     """Ask the server who this token belongs to.
 
-    Returns ("ok", user) or ("bad_token" | "pending" | "unreachable" | "error", message)."""
+    Returns ("ok", user) or ("bad_token" | "pending" | "outdated" | "unreachable" | "error", message)."""
     try:
-        r = httpx.get(url.rstrip("/") + "/v1/me", headers={"Authorization": f"Bearer {token}"}, timeout=15)
+        r = httpx.get(url.rstrip("/") + "/v1/me", timeout=15,
+                      headers={"Authorization": f"Bearer {token}", "X-Shell-Agent-Version": __version__})
     except httpx.HTTPError as e:
         return "unreachable", f"Cannot reach {url}: {e}"
     if r.status_code == 401:
         return "bad_token", "The server did not accept this token."
+    if r.status_code == 426:      # token fine, but this app is too old
+        try:
+            return "outdated", r.json().get("detail") or "Please update Shell Agent first."
+        except ValueError:
+            return "outdated", "Please update Shell Agent first."
     if r.status_code == 403:
         try:
             detail = r.json().get("detail") or ""
@@ -117,6 +125,14 @@ def ensure(url: str | None, token: str | None, force: bool = False) -> tuple[str
                 save(changed)
                 console.print(f"[dim]Saved to {CONFIG_FILE}[/]")
             return url, token, result
+        if status == "outdated":
+            if changed:
+                save(changed)
+            console.print(f"[yellow]{result}[/]")
+            if interactive and input("Update now? [y/N] ").strip().lower() in ("y", "yes"):
+                from . import update
+                sys.exit(update.run_update())
+            sys.exit("Shell Agent needs an update before it can be used: run `shell-agent update`.")
         if status == "pending":
             # The token is right; the account just isn't approved yet. Keep it for later.
             if changed:

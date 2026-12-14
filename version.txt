@@ -1,5 +1,4 @@
-0.3.2
-- Checks for a new version at every start; the server also tells you on your first request (type /update)
-- New accounts wait for approval: the app says so clearly and keeps your token for when it is approved
-- File changes show a plan first ("update the login page", or a named file), then "Go ahead?"
-- Search also finds matching file names
+0.3.3
+- The app asks the Shell Agent server for updates
+- Plan before file changes, then "Go ahead?"
+- Clear message while an account waits for approval

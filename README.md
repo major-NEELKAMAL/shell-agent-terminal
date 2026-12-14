@@ -82,9 +82,11 @@ reverts the last change. Commands always ask before they run.
 
 ## Update
 
-At every start the app checks in the background whether a newer version is out (it reads
-`version.txt` from this repo; nothing about you is sent) and asks before updating (at most once a day per version); the server also
-mentions a newer version on the first request of each conversation (type `/update`). Update any
+The Shell Agent server keeps the list of released versions (the administrator edits it on the
+admin page). At every start the app asks the server, in the background, whether a newer version
+is out (nothing about you is sent) and asks before updating (at most once a day per version);
+the server also mentions it on the first request of each conversation (type `/update`).
+`version.txt` in this repo is only read by apps older than 0.3.3. Update any
 time with `/update` inside the app or `shell-agent update`; that runs the one-line installer
 again, which keeps your settings, token and voice setup. `shell-agent --version` shows the
 version. To turn the check off, put `SHELL_AGENT_UPDATE_CHECK=false` in

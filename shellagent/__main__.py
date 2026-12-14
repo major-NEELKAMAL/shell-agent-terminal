@@ -545,6 +545,8 @@ class App:
                 self.handle(text)
             except BackendError as e:
                 console.print(f"[red]{e}[/]")
+                if str(e).startswith("426"):
+                    console.print("[yellow]Type /update to update now.[/]")
                 if "Session not found" in str(e):
                     self.start_session()
             except KeyboardInterrupt:

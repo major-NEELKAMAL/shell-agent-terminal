@@ -1,7 +1,7 @@
 """Updates and uninstall.
 
-On start the app looks up the newest version on GitHub (a small public file, at most once a
-day, in the background; nothing about you is sent) and, if there is a newer one, asks
+On start the app asks the Shell Agent server for the newest version (in the background;
+nothing about you is sent) and, if there is a newer one, asks
 whether to update. Updating runs the same one-line installer (get.sh), which keeps your
 settings and token. Turn the check off with SHELL_AGENT_UPDATE_CHECK=false.
 """
@@ -23,7 +23,7 @@ from . import __version__
 
 console = Console()
 REPO_RAW = "https://raw.githubusercontent.com/major-NEELKAMAL/shell-agent-terminal/main"
-VERSION_URL = os.environ.get("SHELL_AGENT_VERSION_URL", f"{REPO_RAW}/version.txt")
+
 GET_SH_URL = os.environ.get("SHELL_AGENT_GET_URL", f"{REPO_RAW}/get.sh")
 STATE = Path.home() / ".cache" / "shell-agent" / "update-check.json"
 DAY = 24 * 3600
@@ -41,10 +41,16 @@ def newer(latest: str, current: str = __version__) -> bool:
     return parse(latest) > parse(current)
 
 
+def version_url() -> str:
+    """The Shell Agent server keeps the list of versions (the admin edits it on the website)."""
+    from .account import server_url
+    return os.environ.get("SHELL_AGENT_VERSION_URL") or server_url(os.environ.get("SHELL_AGENT_URL")).rstrip("/") + "/v1/versions/terminal"
+
+
 def fetch_latest(timeout: float = 3) -> tuple[str, list[str]] | None:
-    """(version, release notes) from version.txt on GitHub, or None if it can't be read."""
+    """(version, release notes) from the server, or None if it can't be read."""
     try:
-        r = httpx.get(VERSION_URL, timeout=timeout, follow_redirects=True)
+        r = httpx.get(version_url(), timeout=timeout, follow_redirects=True)
         r.raise_for_status()
     except httpx.HTTPError:
         return None
