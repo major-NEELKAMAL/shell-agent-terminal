@@ -14,6 +14,7 @@ base.en) downloads once on first use.
 
 import os
 import queue
+import re
 import shutil
 import subprocess
 import sys
@@ -150,6 +151,99 @@ def _record_arecord(seconds):
     return np.frombuffer(bytes(data[:usable]), dtype=np.int16).astype(np.float32) / 32768.0
 
 
+# --------------------------------------------------- live (with preview) ----
+
+class _Live:
+    """Records until stop(); audio so far is available at any time for a preview."""
+
+    def __init__(self) -> None:
+        import numpy as np
+        self.np = np
+        self.lock = threading.Lock()
+        self.parts: list = []          # float32 arrays
+        self.name = recorder()
+        if self.name == "sounddevice":
+            import sounddevice as sd
+            self.stream = sd.InputStream(samplerate=SAMPLE_RATE, channels=1, dtype="float32",
+                                         callback=lambda indata, *a: self._add(indata[:, 0].copy()))
+            self.stream.start()
+        elif self.name == "arecord":
+            cmd = ["arecord", "-q", "-f", "S16_LE", "-r", str(SAMPLE_RATE), "-c", "1", "-t", "raw"]
+            device = os.environ.get("VOICE_DEVICE", "").strip()
+            if device:
+                cmd += ["-D", device]
+            self.proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+            self.reader = threading.Thread(target=self._read_arecord, daemon=True)
+            self.reader.start()
+            time.sleep(0.2)
+            if self.proc.poll() is not None and self.proc.returncode != 0:
+                raise RuntimeError(f"arecord failed: {self.proc.stderr.read().decode(errors='replace').strip()}")
+        else:
+            raise RuntimeError("No audio recorder found. Run: shell-agent setup")
+
+    def _add(self, chunk) -> None:
+        with self.lock:
+            self.parts.append(chunk)
+
+    def _read_arecord(self) -> None:
+        rest = b""
+        for chunk in iter(lambda: self.proc.stdout.read(3200), b""):
+            chunk = rest + chunk
+            usable = len(chunk) - len(chunk) % 2
+            rest = chunk[usable:]
+            self._add(self.np.frombuffer(chunk[:usable], dtype=self.np.int16).astype(self.np.float32) / 32768.0)
+
+    def audio(self):
+        with self.lock:
+            return self.np.concatenate(self.parts) if self.parts else self.np.zeros(0, dtype="float32")
+
+    def stop(self):
+        if self.name == "sounddevice":
+            self.stream.stop()
+            self.stream.close()
+        else:
+            self.proc.terminate()
+            self.proc.wait()
+            self.reader.join(timeout=2)
+        return self.audio()
+
+
+PREVIEW_EVERY = 1.0      # seconds between preview updates
+PREVIEW_WINDOW = 30      # only the last 30 s are shown live (keeps each update fast)
+
+
+def record_live(on_text) -> object:
+    """Record until Enter, calling on_text(words so far) about once a second.
+
+    Returns the whole recording; the caller transcribes it once more, fully."""
+    rec = _Live()
+    done = threading.Event()
+
+    def preview() -> None:
+        shown = ""
+        while not done.wait(PREVIEW_EVERY):
+            audio = rec.audio()[-PREVIEW_WINDOW * SAMPLE_RATE:]
+            if len(audio) < SAMPLE_RATE * 0.7:
+                continue
+            try:
+                text = transcribe(audio, quick=True)
+            except Exception:  # noqa: BLE001  (the preview must never break recording)
+                continue
+            if text and text != shown and not done.is_set():
+                shown = text
+                on_text(text)
+
+    worker = threading.Thread(target=preview, daemon=True)
+    worker.start()
+    try:
+        input()
+    finally:
+        done.set()
+        audio = rec.stop()
+        worker.join(timeout=10)       # let a running preview finish before the final pass
+    return audio
+
+
 # -------------------------------------------------------- speech-to-text ----
 
 def _get_model():
@@ -167,8 +261,48 @@ def preload() -> None:
     threading.Thread(target=_get_model, daemon=True).start()
 
 
-def transcribe(audio) -> str:
+def transcribe(audio, quick: bool = False) -> str:
+    """Speech to text. quick=True (live preview) is faster and a little less accurate."""
     if len(audio) < SAMPLE_RATE * 0.3:
         return ""
-    segments, _ = _get_model().transcribe(audio, language="en", vad_filter=True)
-    return " ".join(seg.text.strip() for seg in segments).strip()
+    options = {"beam_size": 1, "condition_on_previous_text": False} if quick else {}
+    segments, _ = _get_model().transcribe(audio, language="en", vad_filter=True, **options)
+    return spoken_symbols(" ".join(seg.text.strip() for seg in segments).strip())
+
+
+# Spoken symbols, mostly for paths: "list home slash neel slash my dash app" ->
+# "list home/neel/my-app", "open slash etc slash hosts" -> "open /etc/hosts".
+SYMBOLS = {"slash": "/", "slashes": "/", "dash": "-", "hyphen": "-", "underscore": "_", "tilde": "~"}
+# Ordinary words a path never continues from: "in slash home" means "in /home".
+NOT_PATH = set("""a an the in into inside on at to from of for under within and or is are was called named
+    file files folder folders directory directories dir path open list show read run check go cd
+    tree look see find search edit change delete remove create make write move copy please me my
+    this that it there here use with""".split())
+PUNCT = ",.;:!?"
+
+
+def spoken_symbols(text: str) -> str:
+    words = text.split()
+    out: list[str] = []
+    glue = False                      # the next word joins the path being built
+    for i, word in enumerate(words):
+        core = word.lower().strip(PUNCT)
+        nxt = words[i + 1].lower().strip(PUNCT) if i + 1 < len(words) else ""
+        if core == "forward" and nxt in ("slash", "slashes"):
+            continue
+        symbol = SYMBOLS.get(core)
+        if symbol is None:
+            if glue and out:
+                out[-1] += word.strip(PUNCT) if i + 1 < len(words) else word.rstrip(PUNCT)
+            else:
+                out.append(word)
+            glue = False
+            continue
+        prev = out[-1].rstrip(PUNCT) if out else ""
+        attach = prev and (symbol in "-_" or (symbol == "/" and prev.lower() not in NOT_PATH))
+        if attach:
+            out[-1] = prev + symbol
+        else:
+            out.append(symbol)
+        glue = True
+    return " ".join(out)

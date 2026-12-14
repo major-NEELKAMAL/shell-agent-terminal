@@ -5,6 +5,7 @@ on its own; changing files and running commands always need your approval.
 """
 
 import json
+import re
 import argparse
 import getpass
 import os
@@ -15,6 +16,7 @@ from pathlib import Path
 
 from dotenv import load_dotenv
 from prompt_toolkit import PromptSession
+from prompt_toolkit.completion import Completer, Completion
 from prompt_toolkit.history import FileHistory
 from prompt_toolkit.key_binding import KeyBindings
 from rich.console import Console, Group
@@ -31,26 +33,55 @@ from .safety import classify, stricter
 
 CONFIG_DIR = Path.home() / ".config" / "shell-agent"
 VOICE = "\x00voice"
+# Slash commands: (command, arguments, what it does). Used for /help and the hints shown
+# while typing "/".
+COMMANDS = [
+    ("/voice", "", "speak a request (or press F2); Enter stops recording"),
+    ("/history", "[N | #ID]", "your recent requests (stored on the server); #ID shows one in detail"),
+    ("/undo", "", "undo the agent's last file change"),
+    ("/new", "", "start a new conversation"),
+    ("/thinking", "", "show or hide the model's thinking"),
+    ("/provider", "local | claude", "switch the LLM (starts a new conversation)"),
+    ("/login", "", "sign in again with another token"),
+    ("/setup-voice", "", "set up voice input (asks before installing anything)"),
+    ("/help", "", "show this help"),
+    ("/exit", "", "quit (Ctrl+D also works)"),
+]
+COMMAND_ARGS = {"/provider": ["local", "claude"]}
+
 HELP = """\
 [bold]Type a request[/] in plain English, or press [bold]F2[/] (or type /voice) to speak it.
+Type [bold]/[/] to see the commands.
 
 The agent looks at files on its own (list, search, read). Changing files and
 running commands always ask you first. Secret files (~/.ssh, .env, keys...)
 are only read if you allow it.
 
-  /undo             undo the agent's last file change
-  /login            sign in again with another token
-  /voice            speak a request (press Enter to stop recording)
-  /setup-voice      set up voice input (asks before installing anything)
-  /provider NAME    switch LLM: local or claude (starts a new conversation)
-  /history [N]      your recent requests (stored on the server); /history #ID for details
-  /thinking         show or hide the model's thinking
-  /new              start a new conversation
-  /help             show this help
-  /exit             quit (Ctrl+D also works)
+""" + "\n".join(f"  {(c + ' ' + a).strip():<22} {d}" for c, a, d in COMMANDS) + """
 
 Confirmations are always typed on the keyboard, never by voice.
 """
+
+
+class SlashCompleter(Completer):
+    """Typing "/" lists the commands; each letter typed narrows the list."""
+
+    def get_completions(self, document, complete_event):
+        text = document.text_before_cursor
+        if not text.startswith("/") or "\n" in text:
+            return
+        if " " not in text:
+            for cmd, args, desc in COMMANDS:
+                if cmd.startswith(text.lower()):
+                    yield Completion(cmd, start_position=-len(text),
+                                     display=f"{cmd} {args}".strip(), display_meta=desc)
+            return
+        cmd, _, arg = text.partition(" ")
+        for option in COMMAND_ARGS.get(cmd.lower(), []):
+            if option.startswith(arg.lower()):
+                yield Completion(option, start_position=-len(arg))
+
+
 READ_TOOLS = ("list_files", "search", "read_file")
 CHANGE_TOOLS = ("edit_file", "write_file")
 PREVIEW_LINES = 80
@@ -114,7 +145,8 @@ class App:
         def _(event):
             event.app.exit(result=VOICE)
 
-        self.prompt = PromptSession(history=FileHistory(str(CONFIG_DIR / "history")), key_bindings=keys)
+        self.prompt = PromptSession(history=FileHistory(str(CONFIG_DIR / "history")), key_bindings=keys,
+                                    completer=SlashCompleter(), complete_while_typing=True)
         self.voice_ok, self.voice_msg = voice.available()
 
     # ----------------------------------------------------------- session --
@@ -138,11 +170,23 @@ class App:
             console.print(f"[yellow]{self.voice_msg} Type [bold]/setup-voice[/] to set it up.[/]")
             return ""
         console.print("[bold magenta]🎤 Listening... press Enter to stop.[/]")
+
+        def show(text: str) -> None:
+            # One line that updates while you speak: the latest words, cut to the screen width.
+            width = max(20, console.width - 4)
+            line = text if len(text) <= width else "…" + text[-(width - 1):]
+            sys.stdout.write("\r\033[2K\033[2m  " + line + "\033[0m")
+            sys.stdout.flush()
+
         try:
-            audio = voice.record_until_enter()
+            audio = voice.record_live(show)
         except Exception as e:  # microphone/driver problems
-            console.print(f"[red]Microphone error: {e}[/]")
+            console.print(f"\n[red]Microphone error: {e}[/]")
             return ""
+        # Enter moved the cursor below the live line: go back up and clear it (the full
+        # transcript comes next, ready to edit).
+        sys.stdout.write("\033[1A\r\033[2K")
+        sys.stdout.flush()
         with console.status("Transcribing..."):
             text = voice.transcribe(audio)
         if not text:
@@ -459,6 +503,12 @@ class App:
                 continue
             if text == "/setup-voice":
                 self.setup_voice()
+                continue
+            first = text.split()[0]
+            if re.fullmatch(r"/[A-Za-z-]+", first) and first.lower() not in {c for c, _, _ in COMMANDS}:
+                close = [c for c, _, _ in COMMANDS if c.startswith(first.lower()[:3])]
+                console.print(f"[yellow]Unknown command {escape(first)}."
+                              + (f" Did you mean {', '.join(close)}?" if close else "") + " Type / to see all.[/]")
                 continue
             if text.startswith("/provider"):
                 parts = text.split()

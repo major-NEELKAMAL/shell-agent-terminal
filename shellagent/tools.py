@@ -37,7 +37,15 @@ class ToolError(Exception):
 def resolve(path: str | None, cwd: str) -> Path:
     p = Path(os.path.expanduser(path or "."))
     if not p.is_absolute():
-        p = Path(cwd) / p
+        rel, alt = Path(cwd) / p, Path("/") / p
+        # "home/neel/projects" usually means "/home/neel/projects" (voice often drops the
+        # leading slash): use that when it exists and the relative path doesn't.
+        if (p.parts and p.parts[0] not in (".", "..") and (Path("/") / p.parts[0]).is_dir()
+                and not rel.exists() and not rel.parent.exists()
+                and (alt.exists() or alt.parent.exists())):
+            p = alt
+        else:
+            p = rel
     return Path(os.path.normpath(p))
 
 

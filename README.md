@@ -71,7 +71,8 @@ the command and asking first, then offers a microphone test.
 | | |
 |---|---|
 | type a request | in plain English |
-| **F2** or `/voice` | speak it (Enter stops recording; you can fix the text before it is sent) |
+| `/` | lists all commands with a description; keep typing to narrow it down |
+| **F2** or `/voice` | speak it: the words appear while you talk, Enter stops and lets you fix the text. Say "slash", "dash", "underscore" for `/ - _` |
 | `/history [N]`, `/history #ID` | your recent requests, stored on the server; one request in detail |
 | `/thinking` | show or hide the model's thinking (shown dimmed, on by default) |
 | `/undo` | undo the agent's last file change |
