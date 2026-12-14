@@ -55,12 +55,12 @@ optional part:
 | Audio recorder `alsa-utils` (system package, uses sudo; only if no recorder is found) | small | yes/no, command shown first |
 | Whisper speech model | ~150 MB | yes/no (otherwise downloads on first use) |
 
-Then run `shell-agent`. On first start it asks for the backend address and **your personal
-token** (the administrator creates your account and gives you the token; it is typed hidden),
-checks them with the server and saves them in `~/.config/shell-agent/config.env`, readable
-only by you. Every later start checks them again: if the token stops working it asks for a
-new one, and if the server can't be reached you can retry or change the address. To switch
-account or server, run `shell-agent login` or type `/login` inside the app.
+Then get your personal token at **https://www.astelverse.com/shell-agent** (create an
+account, confirm your email with the code we send, then **Create token**) and run
+`shell-agent`. On first start it asks for the token (typed hidden), checks it with the
+server (https://api.astelverse.com) and saves it in `~/.config/shell-agent/config.env`,
+readable only by you. Every later start checks it again and asks for a new one if it
+stopped working. `shell-agent login` or `/login` switches to another token.
 
 Skipped voice during install? Type **`/setup-voice`** inside the app (or run
 `shell-agent setup`) at any time. It installs only what is still missing, always showing
@@ -75,7 +75,7 @@ the command and asking first, then offers a microphone test.
 | `/history [N]`, `/history #ID` | your recent requests, stored on the server; one request in detail |
 | `/thinking` | show or hide the model's thinking (shown dimmed, on by default) |
 | `/undo` | undo the agent's last file change |
-| `/login` | sign in again (another address or token) |
+| `/login` | sign in again with another token |
 | `/provider local` / `/provider claude` | switch the LLM (starts a new conversation) |
 | `/new`, `/help`, `/exit` | |
 

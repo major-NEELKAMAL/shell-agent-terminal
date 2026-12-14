@@ -1,7 +1,9 @@
-"""Sign-in: makes sure the app has a backend address and a valid personal token.
+"""Sign-in: makes sure the app has a valid personal token for the Shell Agent server.
 
-Runs on every start. Missing or rejected values are asked for (the token is typed
-hidden) and saved in ~/.config/shell-agent/config.env, readable only by you.
+The server address is fixed (https://api.astelverse.com). The token comes from your
+account page on www.astelverse.com. Runs on every start: a missing or rejected token
+is asked for (typed hidden) and saved in ~/.config/shell-agent/config.env, readable
+only by you.
 """
 
 import getpass
@@ -17,9 +19,13 @@ CONFIG_DIR = Path.home() / ".config" / "shell-agent"
 CONFIG_FILE = CONFIG_DIR / "config.env"
 TRIES = 3
 
+SERVER_URL = "https://api.astelverse.com"
+TOKEN_PAGE = "https://www.astelverse.com/shell-agent"
+
 # Values from the example file count as "not set".
 PLACEHOLDERS = ("yourdomain.com", "same-value-as", "your-token", "changeme")
-
+# Addresses the app used before; a saved one is ignored.
+OLD_URLS = ("agent.caraimechanic.com", "127.0.0.1:6070")
 
 def _is_set(value: str | None) -> bool:
     return bool(value) and not any(p in value for p in PLACEHOLDERS)
@@ -68,38 +74,34 @@ def check(url: str, token: str) -> tuple[str, dict | str]:
         return "error", f"{url} answered, but it is not a Shell Agent server."
 
 
-def _ask_url(current: str | None) -> str:
-    hint = f" [{current}]" if _is_set(current) else ""
-    while True:
-        url = input(f"Backend address{hint}: ").strip() or (current if _is_set(current) else "")
-        if url.startswith(("http://", "https://")):
-            return url.rstrip("/")
-        console.print("[yellow]Give the full address, starting with https:// (or http:// for a local test).[/]")
+def server_url(override: str | None = None) -> str:
+    """The fixed server, unless a developer sets SHELL_AGENT_URL / --url to test another."""
+    if _is_set(override) and not any(o in override for o in OLD_URLS):
+        return override.rstrip("/")
+    return SERVER_URL
 
 
 def _ask_token() -> str:
+    console.print(f"Get your token at [bold cyan]{TOKEN_PAGE}[/] (sign in, then [bold]Create token[/]).")
     while True:
-        token = getpass.getpass("Your personal token (typing is hidden): ").strip()
+        token = getpass.getpass("Paste your token (typing is hidden): ").strip()
         if token:
             return token
 
 
 def ensure(url: str | None, token: str | None, force: bool = False) -> tuple[str, str, dict]:
-    """Return a working (url, token, user), asking for what is missing or wrong.
+    """Return a working (url, token, user), asking for the token if missing or wrong.
 
-    force=True asks again even if the saved values work (the /login command)."""
+    force=True asks again even if the saved token works (the /login command)."""
     interactive = sys.stdin.isatty()
+    url = server_url(url)
     changed: dict[str, str] = {}
 
-    if force or not _is_set(url) or not _is_set(token):
+    if force or not _is_set(token):
         if not interactive:
-            sys.exit(f"Not signed in. Run `shell-agent login`, or set SHELL_AGENT_URL and "
-                     f"SHELL_AGENT_TOKEN in {CONFIG_FILE}.")
-        console.print("[bold]Sign in to Shell Agent[/]  (your administrator gives you the address and token)")
-        if force or not _is_set(url):
-            url = changed["SHELL_AGENT_URL"] = _ask_url(url)
-        if force or not _is_set(token):
-            token = changed["SHELL_AGENT_TOKEN"] = _ask_token()
+            sys.exit(f"Not signed in. Get a token at {TOKEN_PAGE}, then run `shell-agent login`.")
+        console.print("[bold]Sign in to Shell Agent[/]")
+        token = changed["SHELL_AGENT_TOKEN"] = _ask_token()
 
     for attempt in range(1, TRIES + 1):
         status, result = check(url, token)
@@ -113,10 +115,6 @@ def ensure(url: str | None, token: str | None, force: bool = False) -> tuple[str
             break
         if status == "bad_token":
             token = changed["SHELL_AGENT_TOKEN"] = _ask_token()
-        else:  # unreachable or not our server
-            choice = input("[r]etry, change the [a]ddress, or [q]uit? ").strip().lower()
-            if choice.startswith("q"):
-                break
-            if choice.startswith("a"):
-                url = changed["SHELL_AGENT_URL"] = _ask_url(url)
-    sys.exit(f"Could not sign in. Fix it with `shell-agent login`, or edit {CONFIG_FILE}.")
+        elif input("[r]etry or [q]uit? ").strip().lower().startswith("q"):
+            break
+    sys.exit(f"Could not sign in. Get a token at {TOKEN_PAGE}, then run `shell-agent login`.")

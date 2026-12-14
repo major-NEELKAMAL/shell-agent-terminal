@@ -39,7 +39,7 @@ running commands always ask you first. Secret files (~/.ssh, .env, keys...)
 are only read if you allow it.
 
   /undo             undo the agent's last file change
-  /login            sign in again (another address or token)
+  /login            sign in again with another token
   /voice            speak a request (press Enter to stop recording)
   /setup-voice      set up voice input (asks before installing anything)
   /provider NAME    switch LLM: local or claude (starts a new conversation)
@@ -409,7 +409,7 @@ class App:
             console.print(Markdown(d["answer"]))
 
     def login(self) -> None:
-        """Sign in again (another address or token) and start a new conversation."""
+        """Sign in again with another token and start a new conversation."""
         try:
             url, token, me = account.ensure(None, None, force=True)
         except SystemExit as e:
@@ -494,7 +494,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(prog="shell-agent", description=__doc__,
                                      epilog="Sign in again: `shell-agent login`. Voice input: `shell-agent setup`, or /setup-voice inside the app.")
     parser.add_argument("--url", default=os.environ.get("SHELL_AGENT_URL"),
-                        help="backend URL (or SHELL_AGENT_URL)")
+                        help="only for testing another server (or SHELL_AGENT_URL)")
     parser.add_argument("--provider", default=os.environ.get("SHELL_AGENT_PROVIDER"),
                         help="local or claude (default: the server's default)")
     parser.add_argument("--timeout", type=int, default=120, help="seconds before a command is stopped")

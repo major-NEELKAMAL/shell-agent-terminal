@@ -158,7 +158,7 @@ fi
 
 mkdir -p "$CONFIG_DIR"
 if [[ ! -f "$CONFIG_DIR/config.env" ]]; then
-    CONFIG_NOTE="Run shell-agent: on first start it asks for the backend address and your personal token, checks them and saves them."
+    CONFIG_NOTE="Get your personal token at https://www.astelverse.com/shell-agent (sign in, then Create token). shell-agent asks for it on first start."
 else
     CONFIG_NOTE="Kept your existing $CONFIG_DIR/config.env (shell-agent checks it on every start; shell-agent login changes it)."
 fi
