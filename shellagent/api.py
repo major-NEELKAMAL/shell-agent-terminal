@@ -19,6 +19,7 @@ class Backend:
         )
         self.session_id: str | None = None
         self.provider: str | None = None
+        self.model: str = ""
 
     def _post(self, path: str, body: dict) -> dict:
         try:
@@ -52,11 +53,24 @@ class Backend:
     def history_detail(self, request_id: int) -> dict:
         return self._get(f"/v1/history/{request_id}")
 
-    def new_session(self, provider: str | None, context: dict) -> None:
+    def providers(self) -> list[str]:
+        """The LLMs this server has set up (local, claude, gemini, ...)."""
+        return self._get("/v1/providers").get("providers", [])
+
+    def models(self, provider: str) -> tuple[str, list[str]]:
+        """(default model, all models) of one provider on this server."""
+        data = self._get(f"/v1/providers/{provider}/models")
+        return data.get("default", ""), data.get("models", [])
+
+    def new_session(self, provider: str | None, context: dict, model: str | None = None) -> None:
         if self.session_id:
             self.end_session()
-        data = self._post("/v1/sessions", {"provider": provider, "context": context})
+        body = {"provider": provider, "context": context}
+        if model:
+            body["model"] = model
+        data = self._post("/v1/sessions", body)
         self.session_id, self.provider = data["session_id"], data["provider"]
+        self.model = data.get("model", "")      # older servers don't say
 
     def send_message(self, text: str) -> dict:
         return self._post(f"/v1/sessions/{self.session_id}/messages", {"text": text})

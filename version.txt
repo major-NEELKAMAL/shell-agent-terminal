@@ -1,4 +1,4 @@
-0.3.5
-- After a server restart your request is sent again automatically (no "Session not found")
-- The voice hint no longer stays on screen
-- Hold Space for 3 seconds on an empty prompt to speak
+0.3.6
+- /provider: pick the LLM, then its model, from a list (Enter = default)
+- /model: another model of the current LLM; Tab completes names
+- Clear message when an LLM fails (no credits, bad key, rate limit)

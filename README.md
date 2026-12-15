@@ -12,7 +12,7 @@ shell-agent-api (private), which talks to the LLM.
 │ shell-agent      │ ───────► │ shell-agent-api      │ ────────► │ llama-server       │
 │ keyboard / voice │ ◄─────── │ sessions, safety,    │           │ gpt-oss-20b on GPU │
 │ runs the tools   │          │ history (MySQL)      │ ───────►  └────────────────────┘
-└──────────────────┘          └──────────────────────┘  Claude API (provider=claude)
+└──────────────────┘          └──────────────────────┘  Claude / Gemini / OpenAI / Mistral
 ```
 
 All tools run here, on your machine. Voice is turned into text here too (Whisper, offline).
@@ -120,7 +120,9 @@ rm -rf ~/.config/shell-agent ~/.cache/shell-agent              # settings, token
 | `/thinking` | show or hide the model's thinking (shown dimmed, on by default) |
 | `/undo` | undo the agent's last file change |
 | `/login` | sign in again with another token |
-| `/provider local` / `/provider claude` | switch the LLM (starts a new conversation) |
+| `/provider` | pick the LLM, then its model, from numbered lists (Enter = default). Only those the server has set up: local, claude, gemini, openai, mistral |
+| `/provider gemini gemini-3.7-flash` | switch straight to that LLM and model (Tab completes both) |
+| `/model` / `/model <name>` | another model of the current LLM |
 | `/update` | update to the newest version |
 | `/new`, `/help` | |
 | `/exit` or Ctrl+D | quit (shows a short summary); Ctrl+C at the prompt only reminds you how to quit |

@@ -48,7 +48,8 @@ COMMANDS = [
     ("/undo", "", "undo the agent's last file change"),
     ("/new", "", "start a new conversation"),
     ("/thinking", "", "show or hide the model's thinking"),
-    ("/provider", "local | claude", "switch the LLM (starts a new conversation)"),
+    ("/provider", "[name] [model]", "pick the LLM and its model: local, claude, gemini... (new conversation)"),
+    ("/model", "[name]", "pick another model of the current LLM (new conversation)"),
     ("/login", "", "sign in again with another token"),
     ("/setup-voice", "", "set up voice input (asks before installing anything)"),
     ("/update", "", "update Shell Agent to the newest version"),
@@ -56,6 +57,7 @@ COMMANDS = [
     ("/exit", "", "quit (Ctrl+D also works)"),
 ]
 COMMAND_ARGS = {"/provider": ["local", "claude"]}
+MODELS: dict[str, list[str]] = {}      # provider -> its models (from the server), for Tab
 
 HELP = """\
 [bold]Type a request[/] in plain English, or [bold]hold Space[/] for 3 seconds (or press F2) to speak it.
@@ -71,6 +73,9 @@ Confirmations are always typed on the keyboard, never by voice.
 """
 
 
+CURRENT = {"provider": ""}             # the LLM in use, for /model completion
+
+
 class SlashCompleter(Completer):
     """Typing "/" lists the commands; each letter typed narrows the list."""
 
@@ -84,9 +89,18 @@ class SlashCompleter(Completer):
                     yield Completion(cmd, start_position=-len(text),
                                      display=f"{cmd} {args}".strip(), display_meta=desc)
             return
-        cmd, _, arg = text.partition(" ")
-        for option in COMMAND_ARGS.get(cmd.lower(), []):
-            if option.startswith(arg.lower()):
+        cmd, _, rest = text.partition(" ")
+        cmd, words = cmd.lower(), rest.split(" ")
+        if cmd == "/provider" and len(words) == 2:          # /provider gemini <model>
+            options, arg = MODELS.get(words[0].lower(), []), words[1]
+        elif cmd == "/model" and len(words) == 1:
+            options, arg = MODELS.get(CURRENT["provider"], []), words[0]
+        elif len(words) == 1:
+            options, arg = COMMAND_ARGS.get(cmd, []), words[0]
+        else:
+            return
+        for option in options:
+            if option.lower().startswith(arg.lower()):
                 yield Completion(option, start_position=-len(arg))
 
 
@@ -134,10 +148,11 @@ def short_path(path: str | Path, cwd: str) -> str:
 
 
 class App:
-    def __init__(self, backend: Backend, provider: str | None, timeout: int) -> None:
+    def __init__(self, backend: Backend, provider: str | None, timeout: int, model: str | None = None) -> None:
         self.show_thinking = os.environ.get("SHOW_THINKING", "true").lower() == "true"
         self.backend = backend
         self.provider = provider
+        self.model = model                       # None = the provider's default
         self.timeout = timeout
         self.cwd = os.getcwd()
         self.read_mtimes: dict[Path, int] = {}   # files the agent has read, and their state then
@@ -178,11 +193,81 @@ class App:
     # ----------------------------------------------------------- session --
 
     def start_session(self) -> None:
-        self.backend.new_session(self.provider, machine_context(self.cwd))
+        self.backend.new_session(self.provider, machine_context(self.cwd), self.model)
+        self.load_providers()
         self.read_mtimes.clear()
         self.secret_ok.clear()
         self.notes.clear()
-        console.print(f"[dim]New conversation, LLM: [bold]{self.backend.provider}[/][/]")
+        CURRENT["provider"] = self.backend.provider
+        model = getattr(self.backend, "model", "")
+        console.print(f"[dim]New conversation, LLM: [bold]{self.backend.provider}[/]"
+                      + (f" ({model})" if model else "") + "[/]")
+
+    def load_models(self, provider: str) -> tuple[str, list[str]]:
+        """A provider's default model and all its models (kept for Tab completion)."""
+        default, models = self.backend.models(provider)
+        MODELS[provider] = models
+        return default, models
+
+    def pick(self, title: str, options: list[str], default: str, marks: dict[str, str]) -> str | None:
+        """Numbered list; the user types a number or a name. Enter = default, Ctrl+C = cancel."""
+        console.print(f"[bold]{title}[/]")
+        for i, option in enumerate(options, 1):
+            mark = marks.get(option, "")
+            console.print(f"  [cyan]{i:>2}[/] {escape(option)}" + (f"  [dim]{mark}[/]" if mark else ""))
+        try:
+            answer = self.prompt.prompt(f"Number or name (Enter = {default}) > ").strip()
+        except (KeyboardInterrupt, EOFError):
+            return None
+        if not answer:
+            return default
+        if answer.isdigit() and 1 <= int(answer) <= len(options):
+            return options[int(answer) - 1]
+        match = [o for o in options if o.lower() == answer.lower()]
+        if match:
+            return match[0]
+        console.print(f"[yellow]{escape(answer)} is not in the list.[/]")
+        return None
+
+    def choose_llm(self, parts: list[str]) -> None:
+        """/provider, /provider <name>, /provider <name> <model>, /model, /model <name>."""
+        cmd, args = parts[0], parts[1:]
+        current = self.backend.provider
+        try:
+            if cmd == "/model":
+                provider, model = current, (args[0] if args else None)
+            else:
+                provider = args[0].lower() if args else None
+                model = args[1] if len(args) > 1 else None
+                if provider is None:
+                    names = self.load_providers()
+                    provider = self.pick("Which LLM?", names, current, {current: "← now"})
+                    if provider is None:
+                        return
+            if model is None:
+                default, models = self.load_models(provider)
+                now = getattr(self.backend, "model", "") if provider == current else ""
+                marks = {default: "default"}
+                if now:
+                    marks[now] = "← now" + (", default" if now == default else "")
+                model = self.pick(f"Which {provider} model?", models, now or default, marks)
+                if model is None:
+                    return
+        except BackendError as e:
+            console.print(f"[red]{e}[/]")
+            return
+        if provider == current and model == getattr(self.backend, "model", ""):
+            console.print("[dim]No change.[/]")
+            return
+        before = (self.provider, self.model)
+        self.provider, self.model = provider, model
+        try:
+            self.start_session()
+        except BackendError as e:
+            # e.g. not set up on the server, or no such model: say why and keep the one before.
+            console.print(f"[red]{e}[/]")
+            self.provider, self.model = before
+            self.start_session()
 
     def holding_space(self) -> float | None:
         """Seconds Space has been held on the empty prompt, or None if it isn't."""
@@ -201,6 +286,16 @@ class App:
             bar = "●" * int(held) + "○" * max(0, int(HOLD_SECONDS) - int(held))
             return [("fg:ansimagenta bold", f"🎤 keep holding Space {bar} {left:.1f}s")]
         return [("fg:ansibrightblack", f"type a request · hold Space {HOLD_SECONDS:g}s or F2 to speak · / for commands")]
+
+    def load_providers(self) -> list[str]:
+        """Ask the server which LLMs it has set up; /provider suggests those."""
+        try:
+            names = self.backend.providers()
+        except BackendError:
+            names = []
+        if names:
+            COMMAND_ARGS["/provider"] = names
+        return COMMAND_ARGS["/provider"]
 
     def setup_voice(self) -> None:
         """Re-run voice setup from inside the app, e.g. after declining it at install time."""
@@ -583,16 +678,8 @@ class App:
                 console.print(f"[yellow]Unknown command {escape(first)}."
                               + (f" Did you mean {', '.join(close)}?" if close else "") + " Type / to see all.[/]")
                 continue
-            if text.startswith("/provider"):
-                parts = text.split()
-                if len(parts) == 2:
-                    self.provider = parts[1]
-                    try:
-                        self.start_session()
-                    except BackendError as e:
-                        console.print(f"[red]{e}[/]")
-                else:
-                    console.print("Usage: /provider local | claude")
+            if first.lower() in ("/provider", "/model"):
+                self.choose_llm([first.lower(), *text.split()[1:]])
                 continue
             try:
                 self.handle(text)
@@ -644,7 +731,9 @@ def main() -> None:
     parser.add_argument("--url", default=os.environ.get("SHELL_AGENT_URL"),
                         help="only for testing another server (or SHELL_AGENT_URL)")
     parser.add_argument("--provider", default=os.environ.get("SHELL_AGENT_PROVIDER"),
-                        help="local or claude (default: the server's default)")
+                        help="local, claude, gemini, openai or mistral, if the server has it (default: the server's default)")
+    parser.add_argument("--model", default=os.environ.get("SHELL_AGENT_MODEL"),
+                        help="the provider's model (default: the one the server sets for it)")
     parser.add_argument("--timeout", type=int, default=120, help="seconds before a command is stopped")
     args = parser.parse_args()
 
@@ -655,7 +744,7 @@ def main() -> None:
     if found and update.should_ask(found[0]):
         update.offer(found)
     try:
-        App(Backend(url, token), args.provider, args.timeout).run()
+        App(Backend(url, token), args.provider, args.timeout, args.model).run()
     except BackendError as e:
         sys.exit(f"Error: {e}")
 
