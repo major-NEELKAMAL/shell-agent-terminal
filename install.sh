@@ -98,10 +98,19 @@ if [[ $VENV_OK -eq 0 ]]; then
 echo "       Also needs the system package python3-venv (uses sudo): ${SUDO}${PKG_INSTALL} python3-venv"
 fi
 echo
+# Voice parts already on this computer are not listed again (an update keeps them).
+VOICE_ALL_THERE=0
+[[ $HAS_VOICE -eq 1 && $NEED_RECORDER -eq 0 && $MODEL_CACHED -eq 1 ]] && VOICE_ALL_THERE=1
+if [[ $VOICE_ALL_THERE -eq 1 ]]; then
+echo "  Voice input: already installed (packages, audio recorder, speech model '$WHISPER_MODEL'); kept as it is."
+echo
+else
+if [[ $HAS_VOICE -eq 0 ]]; then
 echo "  2. Voice input (optional, about 370 MB)"
 echo "       Python packages: faster-whisper, sounddevice, numpy"
-echo "       Lets you speak requests (F2). Speech is turned into text on this computer."
+echo "       Lets you speak requests (hold Space or F2). Speech is turned into text on this computer."
 echo
+fi
 if [[ $NEED_RECORDER -eq 1 ]]; then
     if [[ -n "$PKG_INSTALL" ]]; then
 echo "  3. Audio recorder (optional, system package, uses sudo)"
@@ -111,28 +120,33 @@ echo "         ${SUDO}${PKG_INSTALL} alsa-utils"
 echo "  3. Audio recorder: none found, and no known package manager to install one."
 echo "       Install 'alsa-utils' yourself to use voice input."
     fi
-else
-echo "  3. Audio recorder: already available, nothing to install."
-fi
 echo
+fi
+if [[ $MODEL_CACHED -eq 0 ]]; then
 echo "  4. Speech model (optional, about 150 MB download)"
 echo "       Whisper '$WHISPER_MODEL', saved in ~/.cache/huggingface."
 echo "       If skipped, it downloads automatically the first time you use voice."
 echo
+fi
+if [[ $HAS_VOICE -eq 1 ]]; then
+echo "  Voice input packages: already installed, kept."
+echo
+fi
+fi
 
 if [[ $DRY_RUN -eq 1 ]]; then echo "(dry run: nothing was installed)"; exit 0; fi
 
 # ------------------------------------------------------------ choices ----
 WANT_VOICE=0; WANT_RECORDER=0; WANT_MODEL=0
 if [[ $HAS_VOICE -eq 1 ]]; then
-    WANT_VOICE=1; echo "Voice input is already installed: keeping it."
+    WANT_VOICE=1
 else
     ask "Install voice input (item 2)?" n && WANT_VOICE=1
 fi
 if [[ $WANT_VOICE -eq 1 ]]; then
     [[ $NEED_RECORDER -eq 1 && -n "$PKG_INSTALL" ]] && ask "Install the audio recorder alsa-utils with sudo (item 3)?" n && WANT_RECORDER=1
     if [[ $MODEL_CACHED -eq 1 ]]; then
-        echo "Speech model '$WHISPER_MODEL' is already downloaded."
+        :   # already downloaded (said in the list above)
     else
         ask "Download the speech model now (item 4)?" n && WANT_MODEL=1
     fi
