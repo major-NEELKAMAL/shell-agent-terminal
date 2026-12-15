@@ -1,4 +1,4 @@
-0.3.6
-- /provider: pick the LLM, then its model, from a list (Enter = default)
-- /model: another model of the current LLM; Tab completes names
-- Clear message when an LLM fails (no credits, bad key, rate limit)
+0.3.7
+- You can scroll up and select text to copy while the app waits (no constant redrawing)
+- "Thinking..." is a still line now
+- Clear error messages from the server when an LLM fails

@@ -4,6 +4,7 @@ Type a request (or press F2 to speak it). The agent can look around your files
 on its own; changing files and running commands always need your approval.
 """
 
+import contextlib
 import json
 import re
 import argparse
@@ -12,6 +13,7 @@ import os
 import platform
 import subprocess
 import sys
+import threading
 import time
 from pathlib import Path
 
@@ -111,6 +113,23 @@ PREVIEW_LINES = 80
 console = Console()
 
 
+@contextlib.contextmanager
+def thinking(label: str = "Thinking..."):
+    """A still "Thinking..." line while waiting for the server, removed afterwards.
+    (Not an animated spinner: redrawing many times a second keeps pulling the terminal
+    to the bottom, so you could not scroll up or select text to copy while waiting.)"""
+    tty = sys.stdout.isatty()
+    if tty:
+        sys.stdout.write(f"\033[2m{label} (Ctrl+C to stop)\033[0m")
+        sys.stdout.flush()
+    try:
+        yield
+    finally:
+        if tty:
+            sys.stdout.write("\r\033[2K")
+            sys.stdout.flush()
+
+
 def os_description() -> str:
     if sys.platform == "darwin":
         return f"macOS {platform.mac_ver()[0]}"
@@ -184,10 +203,17 @@ class App:
             if now - self.hold_start >= HOLD_SECONDS:
                 self.hold_start = self.hold_last = 0.0
                 event.app.exit(result=VOICE)
+                return
+            # Each held-down repeat redraws the countdown by itself. One more redraw after
+            # the key is let go puts the normal hint back. (No timer that redraws all the
+            # time: that keeps pulling the terminal to the bottom and drops text selection.)
+            timer = threading.Timer(HOLD_GAP + 0.05, event.app.invalidate)
+            timer.daemon = True
+            timer.start()
 
         self.prompt = PromptSession(history=FileHistory(str(CONFIG_DIR / "history")), key_bindings=keys,
                                     completer=SlashCompleter(), complete_while_typing=True,
-                                    placeholder=self.prompt_hint, refresh_interval=0.2)
+                                    placeholder=self.prompt_hint)
         self.voice_ok, self.voice_msg = voice.available()
 
     # ----------------------------------------------------------- session --
@@ -326,7 +352,7 @@ class App:
         # transcript comes next, ready to edit).
         sys.stdout.write("\033[1A\r\033[2K")
         sys.stdout.flush()
-        with console.status("Transcribing..."):
+        with thinking("Transcribing..."):
             text = voice.transcribe(audio)
         if not text:
             console.print("[yellow]Didn't catch anything.[/]")
@@ -528,7 +554,7 @@ class App:
             text = "\n".join(self.notes) + "\n\n" + text
             self.notes.clear()
         try:
-            with console.status("Thinking..."):
+            with thinking():
                 step = self.backend.send_message(text)
         except BackendError as e:
             if "Session not found" not in str(e):
@@ -537,7 +563,7 @@ class App:
             # one and send the same request again, instead of making the user retype it.
             console.print("[dim]The server restarted, so this is a new conversation. Sending your request again...[/]")
             self.start_session()
-            with console.status("Thinking..."):
+            with thinking():
                 step = self.backend.send_message(text)
         while step["type"] == "tool":
             self.show_extras(step)
@@ -545,7 +571,7 @@ class App:
                 console.print(Markdown(step["text"]))
             result = self.run_tool(step)
             result["call_id"] = step["call_id"]
-            with console.status("Thinking..."):
+            with thinking():
                 step = self.backend.send_result(result)
         self.show_extras(step)
         console.print(Markdown(step["text"]))
