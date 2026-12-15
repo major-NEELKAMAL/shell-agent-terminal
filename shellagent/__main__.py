@@ -193,8 +193,8 @@ class App:
 
     def prompt_hint(self):
         """Grey text in the empty request prompt: how to speak, or how long to keep holding."""
-        if not self.at_main_prompt:
-            return ""
+        if not self.at_main_prompt or get_app().is_done:
+            return ""          # never left behind in the scrollback once the line is done
         held = self.holding_space()
         if held is not None:
             left = max(0.0, HOLD_SECONDS - held)
@@ -432,8 +432,18 @@ class App:
         if self.notes:
             text = "\n".join(self.notes) + "\n\n" + text
             self.notes.clear()
-        with console.status("Thinking..."):
-            step = self.backend.send_message(text)
+        try:
+            with console.status("Thinking..."):
+                step = self.backend.send_message(text)
+        except BackendError as e:
+            if "Session not found" not in str(e):
+                raise
+            # The server restarted (e.g. a deploy) and forgot the conversation: start a new
+            # one and send the same request again, instead of making the user retype it.
+            console.print("[dim]The server restarted, so this is a new conversation. Sending your request again...[/]")
+            self.start_session()
+            with console.status("Thinking..."):
+                step = self.backend.send_message(text)
         while step["type"] == "tool":
             self.show_extras(step)
             if step.get("text"):
