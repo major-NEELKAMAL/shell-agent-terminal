@@ -130,6 +130,9 @@ rm -rf ~/.config/shell-agent ~/.cache/shell-agent              # settings, token
 The app also shows the backend's checks in yellow, e.g. when the model was unsure while
 writing a command, and the speed and context use after each answer.
 
+While it waits for the server it shows a small spinner and the seconds waited. To keep
+that line still, put `SHELL_AGENT_SPINNER=off` in `~/.config/shell-agent/config.env`.
+
 ## Development
 
 ```bash

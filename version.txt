@@ -1,4 +1,3 @@
-0.3.7
-- You can scroll up and select text to copy while the app waits (no constant redrawing)
-- "Thinking..." is a still line now
-- Clear error messages from the server when an LLM fails
+0.3.8
+- The "Thinking..." spinner is back, now with the seconds waited (SHELL_AGENT_SPINNER=off keeps it still)
+- Short, clear messages when the server is slow or restarting, never a web page

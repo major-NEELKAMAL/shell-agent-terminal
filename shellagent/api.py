@@ -9,6 +9,23 @@ class BackendError(Exception):
     pass
 
 
+def _error_text(r: httpx.Response) -> str:
+    """One short line for a failed request. The server's own message when it sent one;
+    never a web page (Cloudflare, in front of the server, answers with HTML)."""
+    try:
+        detail = r.json().get("detail")
+    except ValueError:
+        detail = None
+    if isinstance(detail, str) and detail:
+        return f"{r.status_code}: {detail}"
+    if r.status_code in (408, 504, 522, 524):
+        return (f"{r.status_code}: The server took too long to answer (more than 100 seconds). "
+                "The model may be slow or busy: try again, or switch with /provider.")
+    if r.status_code in (502, 503, 520, 521, 523, 530):
+        return f"{r.status_code}: The Shell Agent server is not reachable right now (it may be restarting). Try again in a minute."
+    return f"{r.status_code}: The server sent an unexpected answer. Try again in a minute."
+
+
 class Backend:
     def __init__(self, url: str, token: str, timeout: float = 600) -> None:
         self.http = httpx.Client(
@@ -27,11 +44,7 @@ class Backend:
         except httpx.HTTPError as e:
             raise BackendError(f"Cannot reach the backend: {e}") from e
         if r.status_code >= 400:
-            try:
-                detail = r.json().get("detail", r.text)
-            except ValueError:
-                detail = r.text
-            raise BackendError(f"{r.status_code}: {detail}")
+            raise BackendError(_error_text(r))
         return r.json()
 
     def _get(self, path: str, params: dict | None = None) -> dict:
@@ -40,11 +53,7 @@ class Backend:
         except httpx.HTTPError as e:
             raise BackendError(f"Cannot reach the backend: {e}") from e
         if r.status_code >= 400:
-            try:
-                detail = r.json().get("detail", r.text)
-            except ValueError:
-                detail = r.text
-            raise BackendError(f"{r.status_code}: {detail}")
+            raise BackendError(_error_text(r))
         return r.json()
 
     def history(self, limit: int = 15) -> list[dict]:

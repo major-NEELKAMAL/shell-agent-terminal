@@ -115,19 +115,31 @@ console = Console()
 
 @contextlib.contextmanager
 def thinking(label: str = "Thinking..."):
-    """A still "Thinking..." line while waiting for the server, removed afterwards.
-    (Not an animated spinner: redrawing many times a second keeps pulling the terminal
-    to the bottom, so you could not scroll up or select text to copy while waiting.)"""
-    tty = sys.stdout.isatty()
-    if tty:
+    """The spinner from before 0.3.7 (rich's green dots) next to "Thinking...", plus the
+    seconds waited; removed when the answer comes. SHELL_AGENT_SPINNER=off keeps it still."""
+    if not sys.stdout.isatty():
+        yield
+        return
+    if os.environ.get("SHELL_AGENT_SPINNER", "on").lower() in ("off", "0", "no", "false"):
         sys.stdout.write(f"\033[2m{label} (Ctrl+C to stop)\033[0m")
         sys.stdout.flush()
-    try:
-        yield
-    finally:
-        if tty:
+        try:
+            yield
+        finally:
             sys.stdout.write("\r\033[2K")
             sys.stdout.flush()
+        return
+    stop = threading.Event()
+    start = time.monotonic()
+    with console.status(label) as status:
+        def count() -> None:
+            while not stop.wait(1):
+                status.update(f"{label} [dim]{int(time.monotonic() - start)}s[/]")
+        threading.Thread(target=count, daemon=True).start()
+        try:
+            yield
+        finally:
+            stop.set()
 
 
 def os_description() -> str:
