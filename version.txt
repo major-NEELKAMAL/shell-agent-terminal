@@ -1,3 +1,2 @@
-0.3.8
-- The "Thinking..." spinner is back, now with the seconds waited (SHELL_AGENT_SPINNER=off keeps it still)
-- Short, clear messages when the server is slow or restarting, never a web page
+0.3.9
+- Slow models are no longer cut off after 100 seconds: the server streams its answer

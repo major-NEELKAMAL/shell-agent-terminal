@@ -1,5 +1,7 @@
 """Talks to the Shell Agent backend on the VPS."""
 
+import json
+
 import httpx
 
 from . import __version__
@@ -81,11 +83,39 @@ class Backend:
         self.session_id, self.provider = data["session_id"], data["provider"]
         self.model = data.get("model", "")      # older servers don't say
 
+    def _post_streamed(self, path: str, body: dict) -> dict:
+        """POST that asks the server to stream (?stream=1): it sends a "wait" line every few
+        seconds while the model works, then the answer. Cloudflare, in front of the server,
+        cuts a request that sends nothing for 100 seconds; a stream keeps it alive, so
+        slow models can take longer. A server that doesn't stream answers in one piece."""
+        try:
+            with self.http.stream("POST", path, json=body, params={"stream": "1"}) as r:
+                if r.status_code >= 400:
+                    r.read()
+                    raise BackendError(_error_text(r))
+                if "ndjson" not in r.headers.get("content-type", ""):
+                    r.read()
+                    return r.json()
+                for line in r.iter_lines():
+                    if not line.strip():
+                        continue
+                    try:
+                        msg = json.loads(line)
+                    except ValueError:
+                        continue
+                    if msg.get("type") == "step":
+                        return msg["step"]
+                    if msg.get("type") == "error":
+                        raise BackendError(f"{msg.get('status', 500)}: {msg.get('detail', 'The server had an error.')}")
+        except httpx.HTTPError as e:
+            raise BackendError(f"Cannot reach the backend: {e}") from e
+        raise BackendError("The connection to the server ended before the answer came. Please try again.")
+
     def send_message(self, text: str) -> dict:
-        return self._post(f"/v1/sessions/{self.session_id}/messages", {"text": text})
+        return self._post_streamed(f"/v1/sessions/{self.session_id}/messages", {"text": text})
 
     def send_result(self, result: dict) -> dict:
-        return self._post(f"/v1/sessions/{self.session_id}/results", result)
+        return self._post_streamed(f"/v1/sessions/{self.session_id}/results", result)
 
     def end_session(self) -> None:
         if self.session_id:
