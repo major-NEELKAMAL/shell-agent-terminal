@@ -12,12 +12,15 @@ import os
 import platform
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 from dotenv import load_dotenv
 from prompt_toolkit import PromptSession
+from prompt_toolkit.application import get_app
 from prompt_toolkit.completion import Completer, Completion
 from prompt_toolkit.history import FileHistory
+from prompt_toolkit.filters import Condition
 from prompt_toolkit.key_binding import KeyBindings
 from rich.console import Console, Group
 from rich.markdown import Markdown
@@ -33,10 +36,14 @@ from .safety import classify, stricter
 
 CONFIG_DIR = Path.home() / ".config" / "shell-agent"
 VOICE = "\x00voice"
+# Holding Space this long on an empty prompt starts voice input. A held key repeats
+# (after ~0.5 s, then ~30 times a second); a gap longer than HOLD_GAP means it was let go.
+HOLD_SECONDS = float(os.environ.get("VOICE_HOLD_SECONDS", "3"))
+HOLD_GAP = 0.7
 # Slash commands: (command, arguments, what it does). Used for /help and the hints shown
 # while typing "/".
 COMMANDS = [
-    ("/voice", "", "speak a request (or press F2); Enter stops recording"),
+    ("/voice", "", "speak a request (or hold Space, or press F2); Enter stops recording"),
     ("/history", "[N | #ID]", "your recent requests (stored on the server); #ID shows one in detail"),
     ("/undo", "", "undo the agent's last file change"),
     ("/new", "", "start a new conversation"),
@@ -51,7 +58,7 @@ COMMANDS = [
 COMMAND_ARGS = {"/provider": ["local", "claude"]}
 
 HELP = """\
-[bold]Type a request[/] in plain English, or press [bold]F2[/] (or type /voice) to speak it.
+[bold]Type a request[/] in plain English, or [bold]hold Space[/] for 3 seconds (or press F2) to speak it.
 Type [bold]/[/] to see the commands.
 
 The agent looks at files on its own (list, search, read). Changing files and
@@ -145,12 +152,27 @@ class App:
 
         keys = KeyBindings()
 
-        @keys.add("f2")
+        self.at_main_prompt = False              # the request prompt, not a y/n question
+        self.hold_start = self.hold_last = 0.0   # Space being held on an empty prompt
+
+        @keys.add("f2", filter=Condition(lambda: self.at_main_prompt))
         def _(event):
             event.app.exit(result=VOICE)
 
+        @keys.add(" ", filter=Condition(lambda: self.at_main_prompt and not get_app().current_buffer.text))
+        def _(event):
+            # Space on an empty prompt: count how long it is held; long enough starts voice.
+            now = time.monotonic()
+            if now - self.hold_last > HOLD_GAP:
+                self.hold_start = now
+            self.hold_last = now
+            if now - self.hold_start >= HOLD_SECONDS:
+                self.hold_start = self.hold_last = 0.0
+                event.app.exit(result=VOICE)
+
         self.prompt = PromptSession(history=FileHistory(str(CONFIG_DIR / "history")), key_bindings=keys,
-                                    completer=SlashCompleter(), complete_while_typing=True)
+                                    completer=SlashCompleter(), complete_while_typing=True,
+                                    placeholder=self.prompt_hint, refresh_interval=0.2)
         self.voice_ok, self.voice_msg = voice.available()
 
     # ----------------------------------------------------------- session --
@@ -161,6 +183,24 @@ class App:
         self.secret_ok.clear()
         self.notes.clear()
         console.print(f"[dim]New conversation, LLM: [bold]{self.backend.provider}[/][/]")
+
+    def holding_space(self) -> float | None:
+        """Seconds Space has been held on the empty prompt, or None if it isn't."""
+        now = time.monotonic()
+        if self.hold_last and now - self.hold_last <= HOLD_GAP:
+            return now - self.hold_start
+        return None
+
+    def prompt_hint(self):
+        """Grey text in the empty request prompt: how to speak, or how long to keep holding."""
+        if not self.at_main_prompt:
+            return ""
+        held = self.holding_space()
+        if held is not None:
+            left = max(0.0, HOLD_SECONDS - held)
+            bar = "●" * int(held) + "○" * max(0, int(HOLD_SECONDS) - int(held))
+            return [("fg:ansimagenta bold", f"🎤 keep holding Space {bar} {left:.1f}s")]
+        return [("fg:ansibrightblack", f"type a request · hold Space {HOLD_SECONDS:g}s or F2 to speak · / for commands")]
 
     def setup_voice(self) -> None:
         """Re-run voice setup from inside the app, e.g. after declining it at install time."""
@@ -482,12 +522,15 @@ class App:
         self.start_session()
         while True:
             try:
+                self.at_main_prompt = True
                 text = self.prompt.prompt(f"{Path(self.cwd).name or '/'} ❯ ").strip()
             except KeyboardInterrupt:
                 console.print("[dim]To quit, type /exit or press Ctrl+D.[/]")
                 continue
             except EOFError:
                 break
+            finally:
+                self.at_main_prompt = False
             if text == VOICE or text == "/voice":
                 text = self.listen()
             if not text:

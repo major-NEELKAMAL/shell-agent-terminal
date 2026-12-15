@@ -208,6 +208,30 @@ class _Live:
         return self.audio()
 
 
+def _quiet_keys():
+    """While recording, don't echo typed keys: Space may still be held from starting voice
+    by holding it. Enter still ends the line and moves to the next one. Returns a function
+    that restores the terminal and drops any keys left over."""
+    try:
+        import termios
+        fd = sys.stdin.fileno()
+        saved = termios.tcgetattr(fd)
+        termios.tcflush(fd, termios.TCIFLUSH)        # spaces typed before recording began
+        quiet = termios.tcgetattr(fd)
+        quiet[3] = (quiet[3] & ~termios.ECHO) | termios.ECHONL
+        termios.tcsetattr(fd, termios.TCSANOW, quiet)
+    except (ImportError, OSError, ValueError):
+        return lambda: None
+
+    def restore() -> None:
+        try:
+            termios.tcsetattr(fd, termios.TCSANOW, saved)
+            termios.tcflush(fd, termios.TCIFLUSH)
+        except (OSError, ValueError):
+            pass
+    return restore
+
+
 PREVIEW_EVERY = 1.0      # seconds between preview updates
 PREVIEW_WINDOW = 30      # only the last 30 s are shown live (keeps each update fast)
 
@@ -235,9 +259,11 @@ def record_live(on_text) -> object:
 
     worker = threading.Thread(target=preview, daemon=True)
     worker.start()
+    quiet = _quiet_keys()
     try:
         input()
     finally:
+        quiet()
         done.set()
         audio = rec.stop()
         worker.join(timeout=10)       # let a running preview finish before the final pass

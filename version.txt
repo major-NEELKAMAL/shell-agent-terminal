@@ -1,4 +1,4 @@
-0.3.3
-- The app asks the Shell Agent server for updates
+0.3.4
+- Hold Space for 3 seconds on an empty prompt to speak (F2 and /voice still work)
+- "Check the login file" and similar: the agent finds and reads the file itself
 - Plan before file changes, then "Go ahead?"
-- Clear message while an account waits for approval
