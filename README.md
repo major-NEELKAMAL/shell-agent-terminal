@@ -80,6 +80,14 @@ lines before and after, ending with **Go ahead?**. Nothing is changed yet.
 Edits are refused until a plan has been answered; say "just do it" to skip the plan. `/undo`
 reverts the last change. Commands always ask before they run.
 
+**Several files at once.** Files named in a request are read and sent with it, together with
+any code you paste: "update login.dart, auth_service.dart and app_routes.dart to use this:
+<pasted code>" goes to the agent as one request with all three files, and you get one plan for
+all of them. A bare name is found anywhere in the project (skipping node_modules, build output
+and the like); write `@path` for a file without a usual extension. The app shows
+`📎 Sending 3 files...`. Secret files are never sent this way, and a file the agent already has
+unchanged is not sent again. Needs server 1.8.0 or newer.
+
 ## Update
 
 The Shell Agent server keeps the list of released versions (the administrator edits it on the

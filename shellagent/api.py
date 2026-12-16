@@ -111,8 +111,11 @@ class Backend:
             raise BackendError(f"Cannot reach the backend: {e}") from e
         raise BackendError("The connection to the server ended before the answer came. Please try again.")
 
-    def send_message(self, text: str) -> dict:
-        return self._post_streamed(f"/v1/sessions/{self.session_id}/messages", {"text": text})
+    def send_message(self, text: str, files: list[dict] | None = None) -> dict:
+        body: dict = {"text": text}
+        if files:
+            body["files"] = files     # servers older than 1.8.0 ignore them
+        return self._post_streamed(f"/v1/sessions/{self.session_id}/messages", body)
 
     def send_result(self, result: dict) -> dict:
         return self._post_streamed(f"/v1/sessions/{self.session_id}/results", result)

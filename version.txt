@@ -1,2 +1,2 @@
-0.3.9
-- Slow models are no longer cut off after 100 seconds: the server streams its answer
+0.4.0
+- Files named in a request are sent with it, together with pasted code: one request, one plan for all the files

@@ -32,7 +32,7 @@ from rich.panel import Panel
 from rich.syntax import Syntax
 from rich.text import Text
 
-from . import __version__, account, backups, runner, setup_check, tools, update, voice
+from . import __version__, account, attach, backups, runner, setup_check, tools, update, voice
 from .api import Backend, BackendError
 from .safety import classify, stricter
 
@@ -562,12 +562,20 @@ class App:
             console.print("[dim]Plan approved: edits will be shown and applied; commands still ask. /undo reverts.[/]")
         self.plan_pending = False
         self.count_requests += 1
+        # Files named in the request go with it, read now (pasted code is already in the text).
+        files, skipped = attach.collect(text, self.cwd, self.read_mtimes)
+        if files:
+            names = ", ".join(f["path"] + (" (start only)" if f["truncated"] else "") for f in files)
+            console.print(f"[dim]📎 Sending {len(files)} file{'s' * (len(files) > 1)} with the request: {escape(names)}[/]")
+        for note in skipped:
+            console.print(f"[dim]📎 {escape(note)}[/]")
+        payload = [{k: v for k, v in f.items() if not k.startswith("_")} for f in files]
         if self.notes:
             text = "\n".join(self.notes) + "\n\n" + text
             self.notes.clear()
         try:
             with thinking():
-                step = self.backend.send_message(text)
+                step = self.backend.send_message(text, payload)
         except BackendError as e:
             if "Session not found" not in str(e):
                 raise
@@ -576,7 +584,10 @@ class App:
             console.print("[dim]The server restarted, so this is a new conversation. Sending your request again...[/]")
             self.start_session()
             with thinking():
-                step = self.backend.send_message(text)
+                step = self.backend.send_message(text, payload)
+        # The model has these now, as they are: edits to them need no reading first.
+        for f in files:
+            self.read_mtimes[f["_abs"]] = f["_mtime"]
         while step["type"] == "tool":
             self.show_extras(step)
             if step.get("text"):
