@@ -138,6 +138,10 @@ rm -rf ~/.config/shell-agent ~/.cache/shell-agent              # settings, token
 | `/provider` | pick the LLM, then its model, from numbered lists (Enter = default). Only those the server has set up: local, claude, gemini, openai, mistral |
 | `/provider gemini gemini-3.7-flash` | switch straight to that LLM and model (Tab completes both) |
 | `/model` / `/model <name>` | another model of the current LLM |
+
+The LLM and model you pick are remembered (`~/.config/shell-agent/llm.json`): the next start of
+shell-agent uses them too. `--provider` / `--model` override them for one start; if the remembered
+model is no longer on the server, the server's default is used.
 | `/update` | update to the newest version |
 | `/new`, `/help` | |
 | `/exit` or Ctrl+D | quit (shows a short summary); Ctrl+C at the prompt only reminds you how to quit |

@@ -37,6 +37,28 @@ from .api import Backend, BackendError
 from .safety import classify, stricter
 
 CONFIG_DIR = Path.home() / ".config" / "shell-agent"
+CHOICE_FILE = CONFIG_DIR / "llm.json"   # the LLM and model last picked with /provider or /model
+
+
+def load_choice() -> tuple[str | None, str | None]:
+    """The LLM and model picked last time (None, None if never picked)."""
+    try:
+        d = json.loads(CHOICE_FILE.read_text())
+        return (d.get("provider") or None), (d.get("model") or None)
+    except (OSError, ValueError, AttributeError):
+        return None, None
+
+
+def save_choice(provider: str | None, model: str | None) -> None:
+    """Remember the LLM and model for the next start; None, None forgets them."""
+    try:
+        if provider is None and model is None:
+            CHOICE_FILE.unlink(missing_ok=True)
+            return
+        CONFIG_DIR.mkdir(parents=True, exist_ok=True)
+        CHOICE_FILE.write_text(json.dumps({"provider": provider, "model": model}) + "\n")
+    except OSError:
+        pass                                   # not remembered; nothing else breaks
 VOICE = "\x00voice"
 # Holding Space this long on an empty prompt starts voice input. A held key repeats
 # (after ~0.5 s, then ~30 times a second); a gap longer than HOLD_GAP means it was let go.
@@ -50,8 +72,8 @@ COMMANDS = [
     ("/undo", "", "undo the agent's last file change"),
     ("/new", "", "start a new conversation"),
     ("/thinking", "", "show or hide the model's thinking"),
-    ("/provider", "[name] [model]", "pick the LLM and its model: local, claude, gemini... (new conversation)"),
-    ("/model", "[name]", "pick another model of the current LLM (new conversation)"),
+    ("/provider", "[name] [model]", "pick the LLM and its model: local, claude, gemini... (new conversation; kept for next time)"),
+    ("/model", "[name]", "pick another model of the current LLM (new conversation; kept for next time)"),
     ("/login", "", "sign in again with another token"),
     ("/setup-voice", "", "set up voice input (asks before installing anything)"),
     ("/update", "", "update Shell Agent to the newest version"),
@@ -182,6 +204,11 @@ class App:
     def __init__(self, backend: Backend, provider: str | None, timeout: int, model: str | None = None) -> None:
         self.show_thinking = os.environ.get("SHOW_THINKING", "true").lower() == "true"
         self.backend = backend
+        # --provider/--model win; otherwise the LLM and model picked last time (llm.json)
+        self.remembered = provider is None and model is None
+        if self.remembered:
+            provider, model = load_choice()
+            self.remembered = provider is not None
         self.provider = provider
         self.model = model                       # None = the provider's default
         self.timeout = timeout
@@ -306,6 +333,10 @@ class App:
             console.print(f"[red]{e}[/]")
             self.provider, self.model = before
             self.start_session()
+            return
+        # remembered for the next start of shell-agent
+        save_choice(self.backend.provider, getattr(self.backend, "model", "") or model)
+        console.print("[dim]Shell Agent will start with this LLM next time too.[/]")
 
     def holding_space(self) -> float | None:
         """Seconds Space has been held on the empty prompt, or None if it isn't."""
@@ -677,7 +708,18 @@ class App:
         console.print(Panel.fit(HELP, title=f"Shell Agent {__version__}", border_style="green"))
         if self.voice_ok:
             voice.preload()
-        self.start_session()
+        try:
+            self.start_session()
+        except BackendError as e:
+            if not self.remembered:
+                raise
+            # the LLM or model picked last time is gone from the server: use its default
+            console.print(f"[yellow]Last used LLM {self.provider}"
+                          + (f" ({self.model})" if self.model else "")
+                          + f" isn't available ({e}); using the server's default.[/]")
+            self.provider = self.model = None
+            save_choice(None, None)
+            self.start_session()
         while True:
             try:
                 self.at_main_prompt = True
