@@ -101,11 +101,19 @@ def find(text: str, cwd: str) -> list[Path]:
     return found[:MAX_FILES]
 
 
-def collect(text: str, cwd: str, known: dict[Path, int]) -> tuple[list[dict], list[str]]:
-    """Files to send with this request, and notes for the user (skipped ones).
-    known: files the model already has (path -> mtime); unchanged ones are not sent again."""
+def collect(text: str, cwd: str, known: dict[Path, int], auto: bool = True) -> tuple[list[dict], list[str], list[str]]:
+    """Files to send with this request, notes for the user (skipped ones), and the topic
+    words used when the files were found rather than named.
+    known: files the model already has (path -> mtime); unchanged ones are not sent again.
+    auto: when the request names no file, find the files it is about (related.py)."""
+    from . import related
     files, notes, total = [], [], 0
-    for path in find(text, cwd):
+    paths, topic = find(text, cwd), []
+    found = False
+    if not paths and auto:
+        paths, topic = related.find(text, cwd)
+        found = bool(paths)
+    for path in paths:
         short = tools._short(path, cwd)
         if tools.is_secret(path):
             notes.append(f"{short}: a secret file, not sent (the agent can ask to read it)")
@@ -128,5 +136,5 @@ def collect(text: str, cwd: str, known: dict[Path, int]) -> tuple[list[dict], li
             content = content[:room].rsplit("\n", 1)[0]
         total += len(content)
         files.append({"path": short, "content": content, "lines": lines, "truncated": truncated,
-                      "_abs": path, "_mtime": mtime})
-    return files, notes
+                      "found": found, "_abs": path, "_mtime": mtime})
+    return files, notes, (topic if found else [])

@@ -563,10 +563,14 @@ class App:
         self.plan_pending = False
         self.count_requests += 1
         # Files named in the request go with it, read now (pasted code is already in the text).
-        files, skipped = attach.collect(text, self.cwd, self.read_mtimes)
+        # A request that names no file: the files it is about are found in the project
+        # (topic words, then the classes/imports those files use). Not for a plain "go ahead".
+        auto = not self.auto_edits and len(text.split()) >= 3
+        files, skipped, topic = attach.collect(text, self.cwd, self.read_mtimes, auto=auto)
         if files:
             names = ", ".join(f["path"] + (" (start only)" if f["truncated"] else "") for f in files)
-            console.print(f"[dim]📎 Sending {len(files)} file{'s' * (len(files) > 1)} with the request: {escape(names)}[/]")
+            how = f" found for '{' '.join(topic)}'" if topic else ""
+            console.print(f"[dim]📎 Sending {len(files)} file{'s' * (len(files) > 1)}{escape(how)} with the request: {escape(names)}[/]")
         for note in skipped:
             console.print(f"[dim]📎 {escape(note)}[/]")
         payload = [{k: v for k, v in f.items() if not k.startswith("_")} for f in files]

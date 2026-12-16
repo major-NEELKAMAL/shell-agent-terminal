@@ -1,2 +1,3 @@
 0.4.0
 - Files named in a request are sent with it, together with pasted code: one request, one plan for all the files
+- A request that names no file ("add phone number into sign up"): the files it is about are found in the project and sent

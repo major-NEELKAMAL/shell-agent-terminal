@@ -88,6 +88,13 @@ and the like); write `@path` for a file without a usual extension. The app shows
 `📎 Sending 3 files...`. Secret files are never sent this way, and a file the agent already has
 unchanged is not sent again. Needs server 1.8.0 or newer.
 
+**No file named?** "add phone number into sign up" names no file, so Shell Agent finds them: it
+searches the project for the topic (sign up → signup, register...), takes the best matches,
+then the files those use (classes with their own file, imports), two steps deep. In a Spring
+Boot project that brings the controller, the request DTO, the service, the repository and the
+User entity: `📎 Sending 5 files found for 'phone signup'...`. The agent then replies with one
+plan showing the code before and after in every file (new ones too), ending with **Go ahead?**
+
 ## Update
 
 The Shell Agent server keeps the list of released versions (the administrator edits it on the
