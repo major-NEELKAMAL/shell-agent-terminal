@@ -152,6 +152,20 @@ writing a command, and the speed and context use after each answer.
 While it waits for the server it shows a small spinner and the seconds waited. To keep
 that line still, put `SHELL_AGENT_SPINNER=off` in `~/.config/shell-agent/config.env`.
 
+## Another server
+
+`shell-agent` talks to https://api.astelverse.com. To use another Shell Agent server, such as
+shell-agent-api running on your own PC, give its address and token when you start it:
+
+```bash
+SHELL_AGENT_TOKEN=dev shell-agent --url http://127.0.0.1:8000
+# the same: SHELL_AGENT_URL=http://127.0.0.1:8000 SHELL_AGENT_TOKEN=dev shell-agent
+```
+
+Give the token this way: if the app has to ask for one, the token you type is saved in
+`~/.config/shell-agent/config.env` in place of your astelverse.com token. A `SHELL_AGENT_URL=`
+line in that file makes the other server permanent; remove it to go back.
+
 ## Development
 
 ```bash
