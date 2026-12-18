@@ -40,6 +40,9 @@ CONFIG_DIR = Path.home() / ".config" / "shell-agent"
 CHOICE_FILE = CONFIG_DIR / "llm.json"   # the LLM and model last picked with /provider or /model
 
 
+LOCAL_HOST, LOCAL_PORT = "127.0.0.1", 8000   # `shell-agent local`: shell-agent-api on your own PC
+
+
 def load_choice() -> tuple[str | None, str | None]:
     """The LLM and model picked last time (None, None if never picked)."""
     try:
@@ -823,9 +826,14 @@ def main() -> None:
         _, _, me = account.ensure(os.environ.get("SHELL_AGENT_URL"), os.environ.get("SHELL_AGENT_TOKEN"), force=True)
         console.print(f"[green]Signed in as {me.get('username')}.[/]")
         sys.exit(0)
+    # `shell-agent local [--host H] [--port P]`: your own shell-agent-api (default 127.0.0.1:8000)
+    local = sys.argv[1:2] == ["local"]
+    if local:
+        del sys.argv[1]
     parser = argparse.ArgumentParser(prog="shell-agent", description=__doc__,
-                                     epilog="Other commands: `shell-agent login` (another token), `shell-agent setup` (voice), "
-                                            "`shell-agent update`, `shell-agent uninstall`.")
+                                     epilog="Other commands: `shell-agent local` (your own shell-agent-api, "
+                                            f"default {LOCAL_HOST}:{LOCAL_PORT}), `shell-agent login` (another token), "
+                                            "`shell-agent setup` (voice), `shell-agent update`, `shell-agent uninstall`.")
     parser.add_argument("--version", action="version", version=f"shell-agent {__version__}")
     parser.add_argument("--url", default=os.environ.get("SHELL_AGENT_URL"),
                         help="only for testing another server (or SHELL_AGENT_URL)")
@@ -835,10 +843,22 @@ def main() -> None:
     parser.add_argument("--model", default=os.environ.get("SHELL_AGENT_MODEL"),
                         help="the provider's model (default: the one the server sets for it)")
     parser.add_argument("--timeout", type=int, default=120, help="seconds before a command is stopped")
+    parser.add_argument("--host", help=f"with `local`: the API's host (default {LOCAL_HOST})")
+    parser.add_argument("--port", type=int, help=f"with `local`: the API's port (default {LOCAL_PORT})")
     args = parser.parse_args()
+    token = os.environ.get("SHELL_AGENT_TOKEN")
+    if local:
+        global CHOICE_FILE
+        args.url = f"http://{args.host or LOCAL_HOST}:{args.port or LOCAL_PORT}"
+        # A local API needs no token: send one only if one is saved, and never ask or save one.
+        token = token or "local"
+        # Its own remembered LLM, so the one for api.astelverse.com is kept as it is.
+        CHOICE_FILE = CONFIG_DIR / "llm-local.json"
+    elif args.host or args.port:
+        parser.error("--host and --port go with `shell-agent local` (or use --url)")
 
     check = update.Check()          # looks for a newer version while we sign in
-    url, token, me = account.ensure(args.url, os.environ.get("SHELL_AGENT_TOKEN"))
+    url, token, me = account.ensure(args.url, token)
     console.print(f"[green]Signed in as {me.get('username')}[/] [dim]on {url}[/]")
     found = check.result()
     if found and update.should_ask(found[0]):

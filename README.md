@@ -154,17 +154,18 @@ that line still, put `SHELL_AGENT_SPINNER=off` in `~/.config/shell-agent/config.
 
 ## Another server
 
-`shell-agent` talks to https://api.astelverse.com. To use another Shell Agent server, such as
-shell-agent-api running on your own PC, give its address and token when you start it:
+`shell-agent` talks to https://api.astelverse.com. To use your own shell-agent-api, such as one
+running on your PC:
 
 ```bash
-SHELL_AGENT_TOKEN=dev shell-agent --url http://127.0.0.1:8000
-# the same: SHELL_AGENT_URL=http://127.0.0.1:8000 SHELL_AGENT_TOKEN=dev shell-agent
+shell-agent local                                 # http://127.0.0.1:8000
+shell-agent local --port 8010                     # another port
+shell-agent local --host 192.168.1.20 --port 8000 # another machine
 ```
 
-Give the token this way: if the app has to ask for one, the token you type is saved in
-`~/.config/shell-agent/config.env` in place of your astelverse.com token. A `SHELL_AGENT_URL=`
-line in that file makes the other server permanent; remove it to go back.
+`local` asks for no token (a local API doesn't need one) and remembers its LLM choice separately
+(`~/.config/shell-agent/llm-local.json`), so plain `shell-agent` keeps yours for api.astelverse.com.
+Any other server: `shell-agent --url https://... ` (with `SHELL_AGENT_TOKEN=...` if it needs a token).
 
 ## Development
 

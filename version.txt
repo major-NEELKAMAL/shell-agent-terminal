@@ -1,2 +1,2 @@
-0.4.2
-- The LLM called "local" is now shown as shell-agent-provider, with the server it runs on (e.g. on api.astelverse.com)
+0.4.3
+- shell-agent local: use your own shell-agent-api (default 127.0.0.1:8000, or --host / --port), no token needed
