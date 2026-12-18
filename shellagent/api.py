@@ -2,9 +2,27 @@
 
 import json
 
+from urllib.parse import urlsplit
+
 import httpx
 
 from . import __version__
+
+
+# The server calls its own model "local"; the app shows it as "shell-agent-provider", so nobody
+# takes it for a model on their own PC (or for this app). Only this file knows "local".
+SHELL_AGENT = "shell-agent-provider"
+
+
+def shown_name(provider: str | None) -> str | None:
+    return SHELL_AGENT if provider == "local" else provider
+
+
+def server_name(provider: str | None) -> str | None:
+    """What the server calls a provider; "local" (older saved choices, --provider local) still works."""
+    if provider and provider.strip().lower() in (SHELL_AGENT, "shell-agent", "local"):
+        return "local"
+    return provider
 
 
 class BackendError(Exception):
@@ -36,6 +54,7 @@ class Backend:
             headers={"Authorization": f"Bearer {token}", "X-Shell-Agent-Version": __version__},
             timeout=timeout,
         )
+        self.host = urlsplit(url).netloc or url     # e.g. api.astelverse.com or 127.0.0.1:8000
         self.session_id: str | None = None
         self.provider: str | None = None
         self.model: str = ""
@@ -65,22 +84,22 @@ class Backend:
         return self._get(f"/v1/history/{request_id}")
 
     def providers(self) -> list[str]:
-        """The LLMs this server has set up (local, claude, gemini, ...)."""
-        return self._get("/v1/providers").get("providers", [])
+        """The LLMs this server has set up (shell-agent-provider, claude, gemini, ...)."""
+        return [shown_name(p) for p in self._get("/v1/providers").get("providers", [])]
 
     def models(self, provider: str) -> tuple[str, list[str]]:
         """(default model, all models) of one provider on this server."""
-        data = self._get(f"/v1/providers/{provider}/models")
+        data = self._get(f"/v1/providers/{server_name(provider)}/models")
         return data.get("default", ""), data.get("models", [])
 
     def new_session(self, provider: str | None, context: dict, model: str | None = None) -> None:
         if self.session_id:
             self.end_session()
-        body = {"provider": provider, "context": context}
+        body = {"provider": server_name(provider), "context": context}
         if model:
             body["model"] = model
         data = self._post("/v1/sessions", body)
-        self.session_id, self.provider = data["session_id"], data["provider"]
+        self.session_id, self.provider = data["session_id"], shown_name(data["provider"])
         self.model = data.get("model", "")      # older servers don't say
 
     def _post_streamed(self, path: str, body: dict) -> dict:

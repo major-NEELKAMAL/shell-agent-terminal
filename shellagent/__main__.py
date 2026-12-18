@@ -33,7 +33,7 @@ from rich.syntax import Syntax
 from rich.text import Text
 
 from . import __version__, account, attach, backups, runner, setup_check, tools, update, voice
-from .api import Backend, BackendError
+from .api import SHELL_AGENT, Backend, BackendError, server_name, shown_name
 from .safety import classify, stricter
 
 CONFIG_DIR = Path.home() / ".config" / "shell-agent"
@@ -72,7 +72,7 @@ COMMANDS = [
     ("/undo", "", "undo the agent's last file change"),
     ("/new", "", "start a new conversation"),
     ("/thinking", "", "show or hide the model's thinking"),
-    ("/provider", "[name] [model]", "pick the LLM and its model: local, claude, gemini... (new conversation; kept for next time)"),
+    ("/provider", "[name] [model]", "pick the LLM and its model: shell-agent-provider, claude, gemini... (new conversation; kept for next time)"),
     ("/model", "[name]", "pick another model of the current LLM (new conversation; kept for next time)"),
     ("/login", "", "sign in again with another token"),
     ("/setup-voice", "", "set up voice input (asks before installing anything)"),
@@ -80,7 +80,7 @@ COMMANDS = [
     ("/help", "", "show this help"),
     ("/exit", "", "quit (Ctrl+D also works)"),
 ]
-COMMAND_ARGS = {"/provider": ["local", "claude"]}
+COMMAND_ARGS = {"/provider": [SHELL_AGENT, "claude"]}
 MODELS: dict[str, list[str]] = {}      # provider -> its models (from the server), for Tab
 
 HELP = """\
@@ -265,8 +265,10 @@ class App:
         self.notes.clear()
         CURRENT["provider"] = self.backend.provider
         model = getattr(self.backend, "model", "")
+        # The Shell Agent model runs on the server this app talks to: say which one.
+        where = f" on {self.backend.host}" if self.backend.provider == SHELL_AGENT else ""
         console.print(f"[dim]New conversation, LLM: [bold]{self.backend.provider}[/]"
-                      + (f" ({model})" if model else "") + "[/]")
+                      + (f" ({model})" if model else "") + where + "[/]")
 
     def load_models(self, provider: str) -> tuple[str, list[str]]:
         """A provider's default model and all its models (kept for Tab completion)."""
@@ -302,11 +304,13 @@ class App:
             if cmd == "/model":
                 provider, model = current, (args[0] if args else None)
             else:
-                provider = args[0].lower() if args else None
+                provider = shown_name(server_name(args[0].lower())) if args else None
                 model = args[1] if len(args) > 1 else None
                 if provider is None:
                     names = self.load_providers()
-                    provider = self.pick("Which LLM?", names, current, {current: "← now"})
+                    marks = {SHELL_AGENT: f"on {self.backend.host}"}
+                    marks[current] = "← now" + (f", {marks[current]}" if current in marks else "")
+                    provider = self.pick("Which LLM?", names, current, marks)
                     if provider is None:
                         return
             if model is None:
@@ -714,7 +718,7 @@ class App:
             if not self.remembered:
                 raise
             # the LLM or model picked last time is gone from the server: use its default
-            console.print(f"[yellow]Last used LLM {self.provider}"
+            console.print(f"[yellow]Last used LLM {shown_name(self.provider)}"
                           + (f" ({self.model})" if self.model else "")
                           + f" isn't available ({e}); using the server's default.[/]")
             self.provider = self.model = None
@@ -826,7 +830,8 @@ def main() -> None:
     parser.add_argument("--url", default=os.environ.get("SHELL_AGENT_URL"),
                         help="only for testing another server (or SHELL_AGENT_URL)")
     parser.add_argument("--provider", default=os.environ.get("SHELL_AGENT_PROVIDER"),
-                        help="local, claude, gemini, openai or mistral, if the server has it (default: the server's default)")
+                        help="shell-agent-provider, claude, gemini, openai or mistral, if the server has it "
+                             "(default: the server's default)")
     parser.add_argument("--model", default=os.environ.get("SHELL_AGENT_MODEL"),
                         help="the provider's model (default: the one the server sets for it)")
     parser.add_argument("--timeout", type=int, default=120, help="seconds before a command is stopped")

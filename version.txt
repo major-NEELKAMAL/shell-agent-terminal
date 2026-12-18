@@ -1,2 +1,2 @@
-0.4.1
-- The LLM and model picked with /provider or /model are remembered for the next start
+0.4.2
+- The LLM called "local" is now shown as shell-agent-provider, with the server it runs on (e.g. on api.astelverse.com)

@@ -135,7 +135,7 @@ rm -rf ~/.config/shell-agent ~/.cache/shell-agent              # settings, token
 | `/thinking` | show or hide the model's thinking (shown dimmed, on by default) |
 | `/undo` | undo the agent's last file change |
 | `/login` | sign in again with another token |
-| `/provider` | pick the LLM, then its model, from numbered lists (Enter = default). Only those the server has set up: local, claude, gemini, openai, mistral |
+| `/provider` | pick the LLM, then its model, from numbered lists (Enter = default). Only those the server has set up: shell-agent-provider (runs on the server you use), claude, gemini, openai, mistral |
 | `/provider gemini gemini-3.7-flash` | switch straight to that LLM and model (Tab completes both) |
 | `/model` / `/model <name>` | another model of the current LLM |
 
