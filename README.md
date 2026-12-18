@@ -171,7 +171,8 @@ Any other server: `shell-agent --url https://... ` (with `SHELL_AGENT_TOKEN=...`
 
 ```bash
 python3 -m venv .venv && .venv/bin/pip install -e '.[voice]'
-SHELL_AGENT_URL=http://127.0.0.1:8000 SHELL_AGENT_TOKEN=dev .venv/bin/python -m shellagent
+.venv/bin/python -m shellagent local      # this code, against shell-agent-api on 127.0.0.1:8000
+.venv/bin/python -m shellagent local --port 8010   # or another port / --host
 ```
 
 `dev-tests/docker_test.sh` runs the installer in Ubuntu, Debian, Fedora, Arch and Alpine
