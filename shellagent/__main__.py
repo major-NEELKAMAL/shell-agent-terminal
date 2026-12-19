@@ -629,7 +629,8 @@ class App:
                 step = self.backend.send_message(text, payload)
         # The model has these now, as they are: edits to them need no reading first.
         for f in files:
-            self.read_mtimes[f["_abs"]] = f["_mtime"]
+            if f["_abs"] is not None:       # the project's file list is no file
+                self.read_mtimes[f["_abs"]] = f["_mtime"]
         while step["type"] == "tool":
             self.show_extras(step)
             if step.get("text"):

@@ -106,11 +106,26 @@ def collect(text: str, cwd: str, known: dict[Path, int], auto: bool = True) -> t
     words used when the files were found rather than named.
     known: files the model already has (path -> mtime); unchanged ones are not sent again.
     auto: when the request names no file, find the files it is about (related.py)."""
-    from . import related
+    from . import overview, related
     files, notes, total = [], [], 0
     paths, topic = find(text, cwd), []
     found = False
-    if not paths and auto:
+    limits: dict[Path, int] = {}
+    if not paths and auto and overview.asks_about_project(text):
+        # "what is this project / which framework and language": README, build files, file list.
+        root, picked = overview.files(cwd)
+        if root is not None:
+            tree = overview.listing(root)
+            if tree:
+                files.append({"path": f"{tools._short(root, cwd) or '.'}/ (file list, {overview.LIST_DEPTH} levels)",
+                              "content": tree, "lines": tree.count("\n") + 1, "truncated": False,
+                              "found": True, "_abs": None, "_mtime": None})
+                total += len(tree)
+            paths = [p for p, _ in picked]
+            limits = {p: lim for p, lim in picked}
+            topic, found = ["project overview"], True
+            known = {}          # send them again: the answer must come from what is there now
+    elif not paths and auto:
         paths, topic = related.find(text, cwd)
         found = bool(paths)
     for path in paths:
@@ -127,7 +142,7 @@ def collect(text: str, cwd: str, known: dict[Path, int], auto: bool = True) -> t
             notes.append(f"{short}: {e}")
             continue
         lines = content.count("\n") + (0 if content.endswith("\n") or not content else 1)
-        room = min(MAX_FILE_CHARS, MAX_TOTAL_CHARS - total)
+        room = min(limits.get(path, MAX_FILE_CHARS), MAX_TOTAL_CHARS - total)
         if room <= 0:
             notes.append(f"{short}: not sent (enough text already; the agent can read it)")
             continue
@@ -137,4 +152,4 @@ def collect(text: str, cwd: str, known: dict[Path, int], auto: bool = True) -> t
         total += len(content)
         files.append({"path": short, "content": content, "lines": lines, "truncated": truncated,
                       "found": found, "_abs": path, "_mtime": mtime})
-    return files, notes, (topic if found else [])
+    return files, notes, (topic if found and files else [])

@@ -43,6 +43,8 @@ options button buttons page pages screen screens file files code project app app
 something thing things like same all any some more less other another then than when where what which how why
 do does did done not no yes ok okay go ahead now first after before using use used get give number value
 text name names data type types support allow enable disable call called section area tab panel
+framework frameworks language languages stack tech technology technologies built written made
+developed repo repository codebase folder directory kind purpose about overview summary describe
 """.split())
 
 # Topic words and the spellings they usually have in code.

@@ -1,2 +1,2 @@
-0.4.3
-- shell-agent local: use your own shell-agent-api (default 127.0.0.1:8000, or --host / --port), no token needed
+0.4.4
+- Questions about the project (name, language, framework, tech stack) are answered from its README and build files

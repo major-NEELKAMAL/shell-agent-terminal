@@ -95,6 +95,12 @@ Boot project that brings the controller, the request DTO, the service, the repos
 User entity: `📎 Sending 5 files found for 'phone signup'...`. The agent then replies with one
 plan showing the code before and after in every file (new ones too), ending with **Go ahead?**
 
+**About the project?** "what is this project", "which framework and language is used here",
+"what's the tech stack" are answered from the project's own description: the app sends the
+top-level file list, the README and the build files (pubspec.yaml, package.json, pom.xml,
+build.gradle, pyproject.toml, requirements.txt, angular.json, go.mod, Cargo.toml...), of the
+sub-projects too when the top folder has none: `📎 Sending 3 files found for 'project overview'...`.
+
 ## Update
 
 The Shell Agent server keeps the list of released versions (the administrator edits it on the
